@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| State | BLOCKED |
+| State | IN_PROGRESS |
 | Priority | P1 |
 | Size | M |
 | Areas | architecture, api, security |
@@ -11,7 +11,7 @@
 | Needs Ming | — |
 | Attempts | 0 |
 | Created | 2026-12-04 |
-| Claimed by | — |
+| Claimed by | claude@2026-12-04T13:05:33Z |
 | PR | — |
 
 ## Goal
@@ -49,6 +49,7 @@ docs/spec-v1.md §4 (stack), §6 (error shape), §8 (environments, config keys),
 
 ## Notes / answers from Ming
 Waiting for Ming: plan approval (High tier) — `work/tickets/MAIL-001/plan.md`.
+Plan approved (2026-12-04) by Ming, with the defaults for the 3 non-blocking questions: release.yml split to MAIL-001b; image `mingming21400/mail-service`; production requires `ORG_ADMIN_*` and `ALERT_ZALO_*` from day one.
 
 
 ## Handoff
