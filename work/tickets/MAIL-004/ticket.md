@@ -7,7 +7,7 @@
 | Size | M |
 | Areas | api, security |
 | Gate | plan-approval |
-| Depends on | MAIL-002, MAIL-003 |
+| Depends on | MAIL-002b, MAIL-003b |
 | Needs Ming | — |
 | Attempts | 0 |
 | Created | 2026-12-04 |
@@ -26,6 +26,8 @@ docs/spec-v1.md §6.1, §6.2, §7.2; decisions M8, M11, M13 (one recipient).
 - Errors: 422 `unknown_type` / `invalid_data` / `link_not_allowed`, 403 `type_not_allowed`, 503 `queue_full`
 - `GET /v1/messages/{id}`: own app only; never recipient or data
 - Exactly one recipient; reject lists, cc/bcc
+
+- Request body limits (port org-admin-api `body.py`: 411/413/415/422 order, after auth) — also covers `/v1/preview` (MAIL-002b gap)
 
 ## Out of scope
 - Real key verification (MAIL-006; a stub identifies the app until then)
