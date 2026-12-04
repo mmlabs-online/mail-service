@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| State | PLANNING |
+| State | IN_PROGRESS |
 | Priority | P1 |
 | Size | M |
 | Areas | architecture, security |
@@ -32,11 +32,11 @@ docs/spec-v1.md §7.1, §7.2, §8; split from MAIL-003 (`work/tickets/MAIL-003/p
 - HTTP send API (MAIL-004)
 
 ## Acceptance criteria
-- [ ] Transient errors retried up to 3 times; permanent not retried
+- [ ] Transient errors get up to 3 attempts in total (2 s / 8 s backoff, spec §7.1); permanent not retried
 - [ ] High-priority mail sent before normal mail queued earlier
 - [ ] Logs carry only event, id, type, app, attempt, SMTP code (sentinel test)
 - [ ] Shutdown with a non-empty queue returns in ~5 s and logs the dropped count
-- [ ] Staging: a recipient outside the allowlist ends `suppressed`; the transport is never called
+- [ ] ~~Staging allowlist~~ → moved to MAIL-003c (split approved, batch 2026-12-04-2 Q12)
 
 ## Technical notes
 - A send already running in a thread may finish after the drain (documented)
@@ -47,6 +47,7 @@ docs/spec-v1.md §7.1, §7.2, §8; split from MAIL-003 (`work/tickets/MAIL-003/p
 - Manual: —
 
 ## Notes / answers from Ming
+Plan approved (2026-12-04, batch 2026-12-04-2) — "duyệt hết, mặc định": all plan questions take their defaults (batch Q1–Q11 for MAIL-002b, Q12–Q27 for MAIL-003b); decisions recorded as D4–D8 in work/decisions.md.
 Split approved by Ming (2026-12-04, batch 2026-12-04-1). The design was already reviewed in the parent plan's Split proposal; it still gets its own plan and plan approval.
 
 ## Handoff
