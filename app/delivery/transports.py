@@ -1,7 +1,7 @@
 """Transports behind one `Transport` protocol (spec §4, §11).
 
-Nothing here logs an address, a subject, a body or SMTP reply text (R1), and nothing calls
-SMTP debug output is never enabled. Errors are mapped to `MailDeliveryError` outside the `except` block so no
+Nothing here logs an address, a subject, a body or SMTP reply text (R1), and SMTP debug output
+is never enabled. Errors are mapped to `MailDeliveryError` outside the `except` block so no
 reply text is chained.
 """
 
