@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| State | PLANNING |
+| State | IN_PROGRESS |
 | Priority | P1 |
 | Size | S |
 | Areas | architecture, security |
@@ -11,7 +11,7 @@
 | Needs Ming | — |
 | Attempts | 0 |
 | Created | 2026-12-04 |
-| Claimed by | claude@2026-12-04T13:17:11Z |
+| Claimed by | claude@2026-12-04T14:19:55Z |
 | PR | — |
 
 ## Goal
@@ -45,7 +45,7 @@ docs/spec-v1.md §10 P1; split from MAIL-001 (`work/tickets/MAIL-001/plan.md` �
 - Manual: workflow lint; a dry run on a fork branch once secrets exist
 
 ## Notes / answers from Ming
-—
+Plan approved (2026-12-04, batch 2026-12-04-1). Questions 1–5 take their defaults (5 least-privilege jobs; `make check` before the tag; environment `release` + ruleset, M-6; SBOM + provenance, no cache; "do not merge before P3/P5" line).
 
 ## Handoff
 - 2026-12-04 — claude — BACKLOG; created from the MAIL-001 planner's split proposal.
