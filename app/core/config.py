@@ -27,6 +27,8 @@ class Settings(BaseSettings):
     smtp_password: SecretStr | None = None
     mail_from: str | None = None
     mail_recipient_allowlist: list[str] = Field(default_factory=list)  # JSON list in the env
+    mailpit_host: str = "localhost"
+    mailpit_port: int = Field(default=1025, ge=1, le=65535)
 
     org_admin_api_url: str | None = None
     org_admin_credential: SecretStr | None = None
@@ -77,6 +79,12 @@ class Settings(BaseSettings):
             raise ValueError(
                 "MAIL_RECIPIENT_ALLOWLIST must be set in staging when MAIL_TRANSPORT=gmail"
             )
+        return self
+
+    @model_validator(mode="after")
+    def _local_test_gmail_gate(self) -> Self:
+        if self.mail_transport == "gmail" and self.app_env in ("local", "test"):
+            raise ValueError("MAIL_TRANSPORT=gmail is only allowed in staging or production")
         return self
 
 

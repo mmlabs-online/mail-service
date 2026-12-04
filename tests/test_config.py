@@ -153,6 +153,7 @@ def test_docs_enabled_override(monkeypatch: pytest.MonkeyPatch) -> None:
     _production(monkeypatch, API_DOCS_ENABLED="true")
     assert Settings().docs_enabled is True
     monkeypatch.setenv("APP_ENV", "test")
+    monkeypatch.setenv("MAIL_TRANSPORT", "console")  # gmail is refused in test
     monkeypatch.setenv("API_DOCS_ENABLED", "false")
     assert Settings().docs_enabled is False
 
@@ -172,7 +173,39 @@ def test_docs_enabled_override(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_transport_configured(
     monkeypatch: pytest.MonkeyPatch, transport: str, env: dict[str, str], expected: bool
 ) -> None:
+    monkeypatch.setenv("APP_ENV", "staging")  # gmail is refused in local and test
+    monkeypatch.setenv("MAIL_RECIPIENT_ALLOWLIST", '["a@example.com"]')
     monkeypatch.setenv("MAIL_TRANSPORT", transport)
     for k, v in env.items():
         monkeypatch.setenv(k, v)
     assert Settings().transport_configured is expected
+
+
+@pytest.mark.parametrize("app_env", ["local", "test"])
+def test_gmail_refused_in_local_and_test(monkeypatch: pytest.MonkeyPatch, app_env: str) -> None:
+    monkeypatch.setenv("APP_ENV", app_env)
+    monkeypatch.setenv("MAIL_TRANSPORT", "gmail")
+    monkeypatch.setenv("SMTP_USERNAME", SENTINEL + "-user")
+    monkeypatch.setenv("SMTP_PASSWORD", SENTINEL + "-pw")
+    monkeypatch.setenv("MAIL_FROM", SENTINEL + "@example.com")
+    with pytest.raises(ValidationError) as exc:
+        Settings()
+    assert "MAIL_TRANSPORT" in str(exc.value)
+    assert SENTINEL not in str(exc.value)
+
+
+def test_gmail_allowed_in_staging_with_allowlist(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("APP_ENV", "staging")
+    monkeypatch.setenv("MAIL_TRANSPORT", "gmail")
+    monkeypatch.setenv("MAIL_RECIPIENT_ALLOWLIST", '["a@example.com"]')
+    assert Settings().mail_transport == "gmail"
+
+
+def test_mailpit_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
+    settings = Settings()
+    assert settings.mailpit_host == "localhost"
+    assert settings.mailpit_port == 1025
+    monkeypatch.setenv("MAILPIT_PORT", "70000")
+    with pytest.raises(ValidationError) as exc:
+        Settings()
+    assert "70000" not in str(exc.value)
