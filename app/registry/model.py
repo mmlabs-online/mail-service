@@ -80,15 +80,6 @@ def _url_paths(model: type[BaseModel], prefix: str, name: str) -> set[str]:
     return found
 
 
-def _resolve(model: type[BaseModel], path: str) -> Any:
-    current: Any = model
-    for part in path.split("."):
-        if not _is_model(current) or part not in current.model_fields:
-            return None
-        current, _ = _unwrap(current.model_fields[part].annotation)
-    return current
-
-
 class Registry:
     def __init__(self, renderer: Renderer) -> None:
         self._renderer = renderer

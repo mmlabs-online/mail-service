@@ -9,14 +9,23 @@ from app.mail.types import RenderedMail
 def build_email(rendered: RenderedMail, *, to: str) -> EmailMessage:
     """multipart/alternative (text, then html). No From/Date/Message-ID: the transport sets them.
 
-    Raises `ValueError` (never naming the address) on CR/LF or not exactly one recipient.
+    Raises `ValueError` (never naming the address) unless `to` is exactly one plain address.
     """
     msg = EmailMessage(policy=SMTP)
     try:
         msg["To"] = to
-        if len(msg["To"].addresses) != 1:
-            raise ValueError("exactly one recipient")
-    except ValueError:
+        header = msg["To"]
+        addrs = header.addresses
+        if (
+            len(addrs) != 1
+            or header.defects
+            or addrs[0].display_name
+            or not addrs[0].username
+            or not addrs[0].domain
+            or not addrs[0].addr_spec.isprintable()
+        ):
+            raise ValueError("invalid recipient")
+    except (ValueError, IndexError):
         raise ValueError("invalid recipient") from None
     msg["Subject"] = rendered.subject
     msg.set_content(rendered.text, charset="utf-8", cte="quoted-printable")

@@ -46,3 +46,28 @@ None.
 ### Scope self-check
 - Could the diff be smaller? No (every file is in the plan list).
 - Diff size: tracked +255/-3 (incl. uv.lock) plus new files.
+
+## Attempt 2 — 2026-12-04 (rework)
+
+Merged `origin/main` first (no conflicts).
+
+### Files touched
+| File | Required because |
+|---|---|
+| `app/render/message.py` | Security 🟡: catch `(ValueError, IndexError)`; accept only one plain address (no defects, no display name, non-empty username/domain, printable addr_spec); error never names the address |
+| `tests/test_message.py` | Recipient cases (`a@`, `foo`, `<>`, `@b.com`, NUL, `a b@c.com`, quoted display name, RFC 2047 display name), sentinel/no-cause test, valid-address test; subject test now goes through `compose()` |
+| `app/registry/model.py` | Nit: removed unreferenced `_resolve()` |
+| `tests/test_template_guard.py` (new) | Hardening: fails on `\|safe`, `autoescape false`, `Markup` in `templates/**` and `tests/fixtures/templates/**` |
+
+### Verification
+- Mutation (throwaway copy via `git archive`, not the worktree): `env.py:50` collapse replaced by `subject.render(**context)` -> `test_subject_crlf_from_data_collapsed` FAILED (13 others passed).
+
+### Checks
+- `make check` exit 0: ruff `All checks passed!`, `59 files already formatted`, mypy `Success: no issues found in 19 source files`, pytest `121 passed`.
+- build: not run (no Docker daemon); CI covers it.
+
+### Out-of-plan files
+`tests/test_template_guard.py` (requested by orchestrator, security 💭).
+
+### Follow-ups
+- `PlainText` free-text URL item deferred to a debt issue (orchestrator files it).

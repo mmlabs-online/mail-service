@@ -5,7 +5,11 @@ from email.policy import default
 import pytest
 
 from app.mail.types import Priority, RenderedMail
+from app.registry import Registry
+from app.render.compose import compose
 from app.render.message import build_email
+from tests.conftest import ORIGINS
+from tests.test_compose import GOOD
 
 
 def _rm(**kw: str) -> RenderedMail:
@@ -37,22 +41,43 @@ def test_vietnamese_subject_and_body_roundtrip() -> None:
     assert "Đặng Ánh" in html.get_content()
 
 
-def test_subject_crlf_from_data_collapsed() -> None:
-    from pathlib import Path
-
-    from app.render.env import Renderer
-
-    r = Renderer([Path(".")]).compile_subject("{{ s }}")
-    line = " ".join(r.render(s="x\r\nBcc: evil@example.com").split())
-    msg = build_email(_rm(subject=line), to="a@example.com")
+def test_subject_crlf_from_data_collapsed(example_registry: Registry) -> None:
+    rendered = compose(
+        example_registry,
+        caller_app="simap",
+        type_name="SIMAP_EXAMPLE_NOTICE",
+        data={**GOOD, "recipient_name": "x\r\nBcc: evil@example.com"},
+        origins=ORIGINS,
+    )
+    assert "\r" not in rendered.subject
+    assert "\n" not in rendered.subject
+    msg = build_email(rendered, to="a@example.com")
     assert msg["Bcc"] is None
-    assert "\n" not in msg["Subject"]
 
 
 @pytest.mark.parametrize(
-    "to", ["a@example.com\r\nBcc: e@example.com", "a@example.com, b@example.com"]
+    "to",
+    [
+        "a@example.com\r\nBcc: e@example.com",
+        "a@example.com, b@example.com",
+        "a@",
+        "foo",
+        "<>",
+        "@b.com",
+        "a@b.com\x00",
+        "a b@c.com",
+        '"x@y.com" <a@b.com>',
+        "=?utf-8?q?x=40y=2Ecom?= <a@b.com>",
+    ],
 )
 def test_bad_recipient_raises(to: str) -> None:
     with pytest.raises(ValueError, match="invalid recipient") as exc:
         build_email(_rm(), to=to)
-    assert "example.com" not in str(exc.value)
+    assert str(exc.value) == "invalid recipient"
+    assert exc.value.__cause__ is None
+
+
+def test_valid_recipient_ok() -> None:
+    assert build_email(_rm(), to="first.last+tag@sub.example.com")["To"] == (
+        "first.last+tag@sub.example.com"
+    )
