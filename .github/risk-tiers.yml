@@ -1,0 +1,26 @@
+# PR risk tiers for mail-service (spaceM CLAUDE.md §7). Written by /apply-kit; Ming reviews every change.
+# Precedence: high > low > default. Globs use gitignore syntax.
+# High = money calculations, secrets handling, production deploy config, mail sending, DB migrations.
+# Keep `high:` in sync with "High paths" in .claude/loop.config.md (that list drives the plan-approval gate).
+# The whole service is mail sending (docs/spec-v1.md M6): everything but templates, docs, tests and the board is High.
+version: 1
+default: medium
+high:
+  # This file sets the merge rules for every later PR
+  - ".github/risk-tiers.yml"
+  # Service code: mail sending, SMTP credentials, caller authentication
+  - "app/**"
+  # Build, release and deploy pipeline
+  - ".github/workflows/**"
+  - "Dockerfile"
+  - "docker-compose*.yml"
+  # Dependencies (SMTP / HTTP / crypto libraries)
+  - "pyproject.toml"
+  - "uv.lock"
+# templates/** (mail copy and layout) stays medium on purpose (M6).
+# Agent rules (CLAUDE.md, .claude/**) stay medium on purpose: never auto-merged without Ming's "cho merge".
+low:
+  - "docs/**"
+  - "work/**"
+  - "tests/**"
+  - "README.md"
