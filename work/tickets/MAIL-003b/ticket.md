@@ -2,14 +2,14 @@
 
 | Field | Value |
 |---|---|
-| State | IN_PROGRESS |
+| State | REVIEW |
 | Priority | P1 |
 | Size | M |
 | Areas | architecture, security |
 | Gate | plan-approval |
 | Depends on | MAIL-003 |
 | Needs Ming | — |
-| Attempts | 0 |
+| Attempts | 1 |
 | Created | 2026-12-04 |
 | Claimed by | claude@2026-12-04T14:46:54Z |
 | PR | — |
