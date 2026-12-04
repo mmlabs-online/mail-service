@@ -1,4 +1,4 @@
-Verdict: REWORK
+Verdict: PASS
 ## Attempt 1 — 2026-12-04
 Verdict: REWORK
 
@@ -97,3 +97,67 @@ None (orchestrator to fill in from `security-review.md` if `appsec-engineer` rep
 - P5 deployment entry must set `APP_ENV=production` and probe `/health/live` / `/health/ready`, not `/healthz`/`/readyz`.
 - Consider pinning the `ghcr.io/astral-sh/uv` image by digest (the ref uses the floating `0.5` tag). Do it in the same
   ticket that changes org-admin-api's Dockerfile, so the two stay aligned.
+
+## Attempt 2 — 2026-12-04
+Verdict: PASS
+
+Summary: the only attempt-1 blocker (no evidence for AC4 / the `build` check) is resolved by CI on draft PR #2.
+No code changed since attempt 1, and the merge of origin/main brought only doc and board changes.
+
+### What changed since attempt 1 (`git diff ca4f19b HEAD`)
+- `e8b427f` merge of origin/main: `.claude/loop.config.md` and `CLAUDE.md` (one line each, "M1–M10" → "M1–M13"),
+  `work/backlog.md` (MAIL-001 state, new MAIL-001b row), `work/tickets/MAIL-001b/ticket.md` (new). Clean merge
+  (`git show --cc e8b427f` is empty: no manual resolution). After the merge, `git diff origin/main HEAD` on
+  `work/backlog.md` and `work/tickets/MAIL-001b/` is empty, so the board is not edited on this branch.
+  This also closes my attempt-1 follow-up "M1–M10 → M1–M13".
+- `2296253`, `28569d0`: `work/tickets/MAIL-001/ticket.md` (PR link) and `impl-log.md` ("CI evidence for AC4") only.
+- `git diff --stat ca4f19b HEAD -- . ':!work' ':!CLAUDE.md' ':!.claude/loop.config.md'` is empty: no code,
+  Dockerfile, workflow, test or config change. Attempt-1 code findings stand unchanged.
+
+### Checks
+- all: `make check` (reviewer, at `28569d0`) — exit 0. `All checks passed!`; `39 files already formatted`;
+  `Success: no issues found in 9 source files`; `51 passed in 0.74s`.
+- build: `docker build .` — verified in CI, not in the reviewer sandbox (still no Docker daemon). Reviewer fetched
+  the logs with `gh api .../actions/jobs/<id>/logs`:
+  - `CI / docker` job 145069677988: conclusion `success`, head_sha `2296253` (checkout of `pull/2/merge`).
+    Log: `FROM python:3.12-slim@sha256:5b5fe8…`, `COPY --from=ghcr.io/astral-sh/uv:0.5 /uv /bin/uv` DONE,
+    `RUN uv sync --frozen --no-dev --no-install-project` DONE, `naming to docker.io/library/mail-service:ci done`;
+    then `docker run -d … -e APP_VERSION=smoke mail-service:ci` and the `/health/live` poll prints `live ok` (grep
+    for `"version":"smoke"`; one `Connection reset by peer` retry during startup before it, which is expected).
+  - `CI / check` job 145069677583: conclusion `success`, head_sha `2296253`. `uv sync --frozen` + `make check`:
+    `All checks passed!`, `39 files already formatted`, `Success: no issues found in 9 source files`, `51 passed`.
+  - The impl-log.md "CI evidence for AC4" summary matches the logs.
+  - CI ran at `2296253`; the PR head is now `28569d0`, which differs only in `impl-log.md` and `ticket.md`, so the
+    evidence applies to the current head.
+
+### Acceptance criteria
+- [x] AC1 `make check` passes locally and in CI on a clean clone — reviewer run above + `CI / check` job 145069677583.
+- [x] AC2 error envelope — unchanged since attempt 1 (evidence there).
+- [x] AC3 production refuses to start, names keys not values — unchanged since attempt 1 (evidence there).
+- [x] AC4 `docker build .` succeeds and the container answers `/health/live` — `CI / docker` job 145069677988
+  (build steps DONE, `live ok` with `"version":"smoke"`).
+- [x] AC5 `.env.example` — unchanged since attempt 1 (evidence there).
+- [x] Plan #6–#8 — unchanged since attempt 1 (evidence there).
+
+Ming verification after merge: none (plan).
+
+### Issues
+None. Attempt-1 Issue 1 is resolved by the CI evidence above; no code change was needed or made.
+
+### Rules (CLAUDE.md)
+No violations. Scope unchanged from attempt 1; the merge added no file outside the plan except the main-branch
+board/ticket docs, which come from origin/main verbatim.
+
+### Blockers from review agents
+None. `security-review.md` (appsec, attempt 1) has no 🔴 findings, and no code changed since.
+
+### Nits (do not block)
+- Attempt-1 nits still apply (`config.py:54-55` one-error-per-restart for non-gmail production; unused error classes
+  in `errors.py`).
+- The CI checkout is the `pull/2/merge` ref, i.e. the head merged into main. Here that is identical in code to the
+  head because the branch already contains origin/main.
+
+### Follow-ups (out of scope)
+- MAIL-001b release workflow; P5 deployment probes `/health/live` / `/health/ready` with `APP_ENV=production`;
+  pin `ghcr.io/astral-sh/uv` by digest together with org-admin-api (all carried from attempt 1).
+- The "M1–M10 → M1–M13" follow-up from attempt 1 is done (via the origin/main merge).
