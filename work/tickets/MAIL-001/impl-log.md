@@ -46,3 +46,12 @@
 ### Scope self-check
 - Could the diff be smaller? no
 - Diff size: see `git show --stat` (new files only; uv.lock excluded from the ~350/300/120 estimate)
+
+## CI evidence for AC4 (added by the orchestrator, 2026-12-04; no code change)
+Draft PR https://github.com/mmlabs-online/mail-service/pull/2, head `2296253`:
+- `CI / docker` success — https://github.com/mmlabs-online/mail-service/actions/runs/47341338873/job/145069677988
+  - `docker build -t mail-service:ci .` → `naming to docker.io/library/mail-service:ci done`
+  - `docker run … -e APP_VERSION=smoke mail-service:ci` + `curl /health/live | grep '"version":"smoke"'` → `live ok`
+- `CI / check` success — https://github.com/mmlabs-online/mail-service/actions/runs/47341338873/job/145069677583
+  - `All checks passed!` · `39 files already formatted` · `Success: no issues found in 9 source files` · `51 passed`
+- `risk-tier / tier` success.
