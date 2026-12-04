@@ -15,3 +15,18 @@ Add `mail_suppressed` (staging allowlist) and `mail_dropped` (shutdown, queue fu
 ## D3 — `MAIL_APP_ORIGINS` until MAIL-006 (2026-12-04, Ming, batch 2026-12-04-1 Q7)
 JSON map app key → allowed link origins. Empty = every link rejected (fail closed). Not part of the production start gate; the P5 deployment entry must set it. Replaced by origins from org-admin-api in MAIL-006 if available.
 
+
+## D4 — Caller auth stub only in local/test (2026-12-04, Ming, batch 2026-12-04-2 Q2)
+The `X-Mail-App` stub authenticates only when `APP_ENV` is `local` or `test`. Staging and production answer 401 (identical body, `WWW-Authenticate: Bearer`) until MAIL-006. Overrides the MAIL-002 Split proposal ("any env except production"): in staging the stub would let anyone send real mail to allowlisted recipients. Preview in staging waits for MAIL-006.
+
+## D5 — Free-text data is `PlainText`; registry default-deny (2026-12-04, Ming, batch 2026-12-04-2 Q1, Q6–Q8, Q10)
+Every data leaf must be an allowed type: `PlainText` (required `max_length`, single-line, NFKC, rejects URLs, schemes, `www.`, e-mail addresses, domain-like tokens incl. dotted product names such as `Node.js`, IPs, control/format characters; error reason `plain_text_link`), `HttpUrl` declared in `link_fields`, `int`, `bool`, `Decimal`, `AwareDatetime`, `date`, `Literal`, `Enum`, nested `MailData`, and `X | None` of these. Containers (`list`, `dict`, `tuple`) are refused in v1. Spec §5 example updated to match. Closes spaceM#86.
+
+## D6 — Staging allowlist for every non-console transport; ASCII-only (2026-12-04, Ming, batch 2026-12-04-2 Q13–Q15)
+In staging, `MAIL_RECIPIENT_ALLOWLIST` must be non-empty for any transport except console; it is refused in production. Entries are parsed, must be ASCII, and are compared lowercased (`mail.to.lower()`); a non-ASCII recipient never matches. Replaces "casefold" from batch 2026-12-04-1 Q12 (casefold can match a different mailbox, e.g. `ß`/`ss`).
+
+## D7 — Addendum to D2: extra log fields (2026-12-04, Ming, batch 2026-12-04-2 Q17)
+`mail_dropped` may carry `reason` (`shutdown` | `queue_full`) and `count`; `mail_failed` may carry `kind` (`transient|permanent|quota|auth|internal`) and, for `internal`, `exc_type` (class name only). Still never an address, data, subject, reply text or exception message.
+
+## D8 — No error tracker in v1 (2026-12-04, Ming, batch 2026-12-04-2 Q22)
+No Sentry-like error tracker in v1. Any tracker added later must disable local-variable capture and default PII (`include_local_variables=False`, `send_default_pii=False`): traceback frames hold the rendered message and the recipient (R1).
