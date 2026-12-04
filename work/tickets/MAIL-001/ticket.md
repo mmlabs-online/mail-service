@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| State | PLANNING |
+| State | BLOCKED |
 | Priority | P1 |
 | Size | M |
 | Areas | architecture, api, security |
@@ -11,7 +11,7 @@
 | Needs Ming | — |
 | Attempts | 0 |
 | Created | 2026-12-04 |
-| Claimed by | claude@2026-12-04T10:56:26Z |
+| Claimed by | — |
 | PR | — |
 
 ## Goal
@@ -48,7 +48,14 @@ docs/spec-v1.md §4 (stack), §6 (error shape), §8 (environments, config keys),
 - Manual: `make dev`, open `/docs`, `/health/ready`
 
 ## Notes / answers from Ming
-—
+Waiting for Ming: plan approval (High tier) — `work/tickets/MAIL-001/plan.md`.
+
 
 ## Handoff
 - 2026-12-04 — claude — BACKLOG; created from the spec §10 plan (spaceM debt issue #82). Gate `plan-approval`: touches High paths (`app/**`).
+
+### 2026-12-04 — claude — BLOCKED
+- Agent calls: 3, tokens ~363k total (software-architect×1 opus 125k; api-platform-engineer×1 sonnet 98k; planner×1 opus 140k; in/out split not reported)
+- Done: consult (software-architect, api-platform-engineer; max 2), plan.md `Status: READY`.
+- In progress / next: Ming approves plan → `/run MAIL-001` resumes at IMPLEMENT. Planner split `release.yml` into MAIL-001b.
+- Gotchas: health paths are `/health/live` and `/health/ready` (not org-admin-api's `/healthz`/`/readyz`); `hide_input_in_errors=True` is mandatory; PR is ~770 lines (over the ~400 guide, split would break AC1).
