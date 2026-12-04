@@ -54,7 +54,7 @@ No violations found.
 - Stack "Python 3.12 … do not change without Ming's decision": the image stays on 3.12, and Dependabot ignores python minor/major updates.
 
 ### Blockers from review agents
-Pending. `appsec-engineer` is triggered (Area `security`; `Dockerfile` and `.github/workflows/**` changed). The orchestrator copies its 🔴 findings here, if any.
+None. `security-review.md` Attempt 1: no 🔴; 🟡 (CI Python not pinned) deferred to spaceM#87 — the green run used CPython 3.12.9, above the 3.12.5 floor.
 
 ### Nits (do not block)
 - 💭 `ci.yml:25`: the guard's sed matches *any* `version: "…"` line in `ci.yml`. If a later step adds another `version:` input, `$ci` becomes multi-line and the guard fails. It fails safe, but the message would be confusing. Anchoring on the setup-uv step (or reading `version:` only after the `setup-uv@` line) would be more precise.
