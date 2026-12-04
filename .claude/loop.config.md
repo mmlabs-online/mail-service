@@ -24,14 +24,14 @@ a kit upgrade never overwrites this file. Keep it short; rules themselves live i
 
 ## Prepare
 <!-- Run by /run step 0 so checks can run (install, local DB…). "None" if nothing. -->
-- `make install` (`uv sync`). TODO(P1): the Makefile does not exist yet; until the skeleton ticket lands, "None".
+- `make install` (`uv sync`).
 
 ## Checks
 <!-- Every one must pass before a PASS. Omit a row that does not exist. -->
 | Check | Command |
 |---|---|
-| all | `make check` (ruff lint + `ruff format --check` + `mypy --strict` + `pytest`) — TODO(P1): created by the skeleton ticket, as in org-admin-api |
-| build | `docker build .` — TODO(P1) |
+| all | `make check` (ruff lint + `ruff format --check` + `mypy --strict` + `pytest`) |
+| build | `docker build .` |
 
 Bug test level: `pytest` (API tests with `httpx`; SMTP replaced by a fake transport, never a real send); when it cannot see the bug, a one-off scripted check recorded in impl-log.
 
