@@ -9,10 +9,10 @@ This board is changed only on `main`; each ticket's `ticket.md` is the source of
 | ID | Title | State | Priority | Size | Areas | Depends on | Gate | Attempts | Updated |
 |---|---|---|---|---|---|---|---|---|---|
 | MAIL-001 | Skeleton: FastAPI app, config, error envelope, health, make check, CI, Dockerfile | MERGED | P1 | M | architecture, api, security | — | plan-approval | 0 | 2026-12-04 |
-| MAIL-001b | Release workflow: release/X.Y.Z → image → deployment PR (from org-admin-api) | IN_PROGRESS | P1 | S | architecture, security | MAIL-001 | plan-approval | 0 | 2026-12-04 |
-| MAIL-002 | Mail type registry, Jinja2 renderer, /v1/types and /v1/preview | IN_PROGRESS | P1 | M | architecture, api, security | MAIL-001 | plan-approval | 0 | 2026-12-04 |
+| MAIL-001b | Release workflow: release/X.Y.Z → image → deployment PR (from org-admin-api) | DONE | P1 | S | architecture, security | MAIL-001 | plan-approval | 0 | 2026-12-04 |
+| MAIL-002 | Mail type registry, Jinja2 renderer, /v1/types and /v1/preview | DONE | P1 | M | architecture, api, security | MAIL-001 | plan-approval | 2 | 2026-12-04 |
 | MAIL-002b | /v1 router, GET /v1/types, POST /v1/preview and the caller auth stub | BACKLOG | P1 | S | api, security | MAIL-002 | plan-approval | 0 | 2026-12-04 |
-| MAIL-003 | In-memory priority queue and worker, Gmail SMTP transport, console and Mailpit transports | IN_PROGRESS | P1 | M | architecture, security | MAIL-001 | plan-approval | 0 | 2026-12-04 |
+| MAIL-003 | In-memory priority queue and worker, Gmail SMTP transport, console and Mailpit transports | DONE | P1 | M | architecture, security | MAIL-001 | plan-approval | 1 | 2026-12-04 |
 | MAIL-003b | Dispatcher: priority queue, pacing, retry, drain, staging allowlist, status store, lifespan | BACKLOG | P1 | M | architecture, security | MAIL-003 | plan-approval | 0 | 2026-12-04 |
 | MAIL-004 | POST /v1/messages and GET /v1/messages/{id} with in-memory idempotency | BACKLOG | P1 | M | api, security | MAIL-002b, MAIL-003b | plan-approval | 0 | 2026-12-04 |
 | MAIL-005 | Pause sending on Gmail quota/auth errors, GET /v1/status and Zalo alert to Ming | BACKLOG | P1 | S | api, security | MAIL-003b | plan-approval | 0 | 2026-12-04 |
@@ -20,4 +20,4 @@ This board is changed only on `main`; each ticket's `ticket.md` is the source of
 | MAIL-007 | Port the 7 calechip mail types with golden tests | BACKLOG | P2 | M | api, security | MAIL-002 | plan-approval | 0 | 2026-12-04 |
 | MAIL-008 | Port the 3 identity mail types from org-admin-api with golden tests | BACKLOG | P2 | S | api, security | MAIL-002 | plan-approval | 0 | 2026-12-04 |
 | MAIL-009 | SIMAP_DEVICE_ASSIGN mail type | BACKLOG | P2 | S | api | MAIL-002 | plan-approval | 0 | 2026-12-04 |
-| MAIL-010 | Pin CI actions by SHA and Docker base images by digest, Dependabot | IN_PROGRESS | P2 | S | security | MAIL-001 | plan-approval | 0 | 2026-12-04 |
+| MAIL-010 | Pin CI actions by SHA and Docker base images by digest, Dependabot | DONE | P2 | S | security | MAIL-001 | plan-approval | 0 | 2026-12-04 |
