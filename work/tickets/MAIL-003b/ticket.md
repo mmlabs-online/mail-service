@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| State | REVIEW |
+| State | DONE |
 | Priority | P1 |
 | Size | M |
 | Areas | architecture, security |
@@ -52,3 +52,4 @@ Split approved by Ming (2026-12-04, batch 2026-12-04-1). The design was already 
 
 ## Handoff
 - 2026-12-04 — claude — BACKLOG; created from the parent ticket's split proposal (batch 2026-12-04-1).
+- 2026-12-04 — claude — DONE. Review attempt 3 PASS (mutations M1–M4 killed; 272 passed). Delivered: `app/delivery/{ids,status,dispatcher}.py` + tests. Follow-ups moved to MAIL-003c: stray worker cancel (not via `aclose`) should log `dispatcher_stopped exc_type=CancelledError` and drop the in-flight id without setting `_closing`; test for the `suppress(Exception)` bookkeeping at `dispatcher.py:213`. PR https://github.com/mmlabs-online/mail-service/pull/15 waits for Ming (High tier).

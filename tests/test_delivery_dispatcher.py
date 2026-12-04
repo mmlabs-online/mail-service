@@ -666,7 +666,7 @@ class _SlowCancel:
 
 async def test_aclose_propagates_cancel_while_awaiting_worker(h: Harness) -> None:
     t = _SlowCancel()
-    d = h.make(t)  # type: ignore[arg-type]
+    d = h.make(t)
     d.submit(_mail("a"))
     d.submit(_mail("b"))
     d.start()
