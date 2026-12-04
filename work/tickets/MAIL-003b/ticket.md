@@ -1,8 +1,8 @@
-# MAIL-003b: Dispatcher: in-memory priority queue, pacing, retry, drain, staging allowlist, status store, lifespan
+# MAIL-003b: Dispatcher core: priority queue, worker, retry, drain, status store (slice 1; allowlist and lifespan → MAIL-003c)
 
 | Field | Value |
 |---|---|
-| State | REVIEW |
+| State | REWORK |
 | Priority | P1 |
 | Size | M |
 | Areas | architecture, security |
