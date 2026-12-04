@@ -26,6 +26,7 @@ docs/spec-v1.md §7–§8; D6, D7, D8; split from MAIL-003b (`work/tickets/MAIL-
 - FastAPI lifespan: build transport in `create_app` (fail fast), start the worker, `aclose(5.0)` on shutdown
 - Minimal idempotent `app.*` INFO logging handler
 - Message-ID domain from `MAIL_FROM`; flip `test_staging_mailpit_needs_no_allowlist`; `test_health` gmail tests inject a fake transport
+- Carried from MAIL-003b review: when the worker is cancelled outside `aclose` (not `_closing`), log `dispatcher_stopped exc_type=CancelledError` and drop the in-flight id, without setting `_closing` (keep `test_submit_refuses_after_stray_worker_cancel` meaningful); add a test for the `suppress(Exception)` bookkeeping in `dispatcher.py`
 
 ## Out of scope
 - Pause, `/v1/status`, alert (MAIL-005); HTTP send API (MAIL-004)
