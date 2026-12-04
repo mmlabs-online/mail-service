@@ -35,3 +35,11 @@ def test_import_fails_local_gmail() -> None:
     assert result.returncode != 0
     assert "MAIL_TRANSPORT" in result.stderr
     assert SENTINEL not in result.stderr
+
+
+def test_import_fails_gmail_when_app_env_unset() -> None:
+    # APP_ENV unset means local, where real mail is refused (interlock; see D4).
+    result = _run({"MAIL_TRANSPORT": "gmail", "SMTP_PASSWORD": SENTINEL})
+    assert result.returncode != 0
+    assert "MAIL_TRANSPORT" in result.stderr
+    assert SENTINEL not in result.stderr
