@@ -230,3 +230,58 @@ None. `security-review.md` Attempt 1 had no 🔴; its four 🟡 and the relevant
   follow-up still open).
 - Orchestrator per plan: debt issues for the `APP_ENV` image default and the `test_template_guard.py` docstring drift;
   close spaceM #86 now that appsec Finding 1 is fixed.
+
+## Attempt 3 — 2026-12-04
+Verdict: PASS
+
+### Checks (run by reviewer)
+- all — `make check` exit 0: ruff lint + format clean, mypy --strict clean, `336 passed` (matches impl-log Attempt 3).
+- build — `docker build .` not runnable locally (no Docker daemon); CI on `862cffa`: `check` success, `docker` success,
+  `tier` success.
+
+### Acceptance criteria
+- [x] Attempt-2 Issue 1 (range check pinned) — `tests/test_plain_text.py` REJECTED rows `aㅤb`, `aᅟb`,
+  `a\U000e0100b`, `a️b`, `a᠋b`. Verified with `unicodedata` (Python 3.12.13, UCD 15.0.0): categories Lo, Lo, Mn,
+  Mn, Mn, all inside `_IGNORABLE_RANGES`, none Cn, none in a domain, so neither Cn nor the Mn/Me probe can catch them.
+  (`U+3164` is NFKC-mapped to `U+1160`, which is still in range `0x115F–0x1160`.) Mutation R (drop `or _is_ignorable(ch)`):
+  5 failed — killed.
+- [x] Attempt-2 Issue 2 (`body` loc pinned) — `tests/test_preview_api.py:165` asserts `loc == ["body"]` for malformed JSON;
+  new `test_preview_wrong_shape_loc_starts_with_body` (`:169-176`). Mutation B (`loc` without `"body"`,
+  `app/modules/preview/router.py:61`): 2 failed — killed.
+- [x] Attempt-2 Cn nit — `app/mail/text.py:20` adds `Cn`. Rows `a\U000e0080b`, `a⁥b` are Cn in the installed UCD and
+  outside `_IGNORABLE_RANGES` (`U+2065` carries the Default_Ignorable property but is not in the explicit list), so they
+  isolate Cn. Mutation C (drop `"Cn"`): 2 failed — killed.
+- [x] No regression on legitimate text — Vietnamese NFC and NFD, CJK/kana/Hangul, plain emoji (`😀👍🎉🚀✅🇻🇳`) accepted.
+- [x] All checks — see above.
+
+Mutations were run in a fresh `git archive HEAD` copy outside the worktree; the worktree was not mutated.
+
+Ming verification after merge: none (unchanged).
+
+Scope: `af21997..862cffa` touches only `app/mail/text.py` (one word), `tests/test_plain_text.py`,
+`tests/test_preview_api.py`, impl-log and ticket state. `work/backlog.md` untouched across the PR.
+
+### Issues
+None.
+
+### Rules (CLAUDE.md)
+No violations found.
+
+### Blockers from review agents
+None.
+
+### Nits (do not block)
+- `app/mail/text.py:21-22` — comment says the rest of Default_Ignorable "is already Cf"; unassigned DI points are Cn
+  (now covered by `Cn`). Reword when the file is next touched.
+- Cn depends on the interpreter's UCD: Python 3.12 ships Unicode 15.0, so characters added in 15.1+ (e.g. Emoji 16
+  `U+1FAE9`, `U+1FAC6`, CJK Ext I `U+2EBF0`, Unicode 17 `U+20C1`) are rejected as `plain_text_link` today and become
+  accepted after a Python upgrade. Fail-closed, so safe; behaviour silently shifts on a Python bump.
+- Pre-existing (Cf/VS rule, not this rework): ZWJ emoji sequences (`👨‍👩‍👧`) and VS16 emoji (`❤️`) are rejected with a
+  "links … not allowed" message.
+
+### Follow-ups (out of scope)
+- One `debt` issue (`project:mail-service`): decide strip-vs-reject for VS15/VS16 and ZWJ in emoji, and a clearer error
+  message for control/format characters.
+- Note in the debt/upgrade checklist that a Python bump changes the Cn set accepted by `PlainText`.
+- Carried from Attempt 2: content-type check and body-size cap when MAIL-004/006 copy the auth-before-parse pattern;
+  orchestrator debt issues (`APP_ENV` image default, `test_template_guard.py` docstring); close spaceM #86.
