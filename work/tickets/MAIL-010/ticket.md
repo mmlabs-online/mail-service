@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| State | REVIEW |
+| State | DONE |
 | Priority | P2 |
 | Size | S |
 | Areas | security |
@@ -11,8 +11,8 @@
 | Needs Ming | — |
 | Attempts | 0 |
 | Created | 2026-12-04 |
-| Claimed by | claude@2026-12-04T14:19:55Z |
-| PR | — |
+| Claimed by | — |
+| PR | https://github.com/mmlabs-online/mail-service/pull/6 |
 
 ## Goal
 CI and image builds cannot be changed by a moved or compromised upstream tag; updates arrive as reviewable PRs.
@@ -50,3 +50,9 @@ Created by default (MAIL-001 report question, unanswered 2026-12-04): pinning ge
 
 ## Handoff
 - 2026-12-04 — claude — BACKLOG; created from MAIL-001 security-review follow-ups.
+
+### 2026-12-04 — claude — DONE
+- Agent calls: implementer×1 sonnet, reviewer×1 opus, appsec-engineer×1 opus (batch 2026-12-04-1)
+- Done: SHA-pinned ci.yml actions with persist-credentials false, uv version guard, digest-pinned uv and python 3.12.16-slim-trixie images, UID 10001 with CI assertion, Dependabot (actions, docker, uv; 7-day cooldown), requires-python >=3.12.5. Review PASS attempt 1; appsec no 🔴; its 🟡 (CI Python floats: green run used CPython 3.12.9) deferred to spaceM#87 because uv 0.5.31 may not know the 3.12.16 download.
+- In progress / next: Ming reviews and merges PR #6 (High tier).
+- Gotchas: Kit-owned risk-tier.yml still unpinned (spaceM#85). Merge order vs MAIL-002: clean merge-tree, re-run CI on the second.
