@@ -1,0 +1,215 @@
+# A push to a branch `release/X.Y.Z` (its commit must already be on main) releases exactly vX.Y.Z:
+# it must be new and higher than every existing vX.Y.Z tag. The workflow runs `make check`, creates and
+# pushes that git tag, builds and pushes mingming21400/mail-service:vX.Y.Z, smoke-tests the pushed image
+# on /health/live, then opens a pull request release/mail-service-vX.Y.Z on mmlabs-online/deployment that
+# changes only apps/mail-service/release.env (image pinned by digest). Merging it runs
+# deploy-mail-service once the deployment entry exists (P5). Same flow as org-admin-api.
+#
+# Secrets (by name; values never appear in this repo). They live in the GitHub environment `release`
+# (or as repository secrets). Setup: work/ming-todo.md M-6.
+#   DOCKERHUB_USERNAME, DOCKERHUB_TOKEN  push to mingming21400/mail-service (token: Read & Write, not Admin)
+#   DEPLOY_REPO_TOKEN                    fine-grained PAT on mmlabs-online/deployment only:
+#                                        Contents read/write, Pull requests read/write, with an expiry
+
+name: release
+
+on:
+  push:
+    branches: ['release/[0-9]*'] # release/X.Y.Z (no v); the tag is vX.Y.Z
+
+permissions: {}
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  APP: mail-service                 # folder apps/<APP>/ in the deployment repo
+  IMAGE: mingming21400/mail-service # Docker Hub repository
+
+jobs:
+  # Guards and secret presence. Runs no repo code; sees only booleans, never a secret value.
+  prepare:
+    runs-on: ubuntu-latest           # GitHub's runner: app code never runs on the home server
+    timeout-minutes: 10
+    environment: release
+    permissions:
+      contents: read
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: guards
+        id: version
+        run: |
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::$GITHUB_SHA is not on main: create the release branch from main, never commit to it directly"; exit 1
+          fi
+          if git tag --points-at "$GITHUB_SHA" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::$GITHUB_SHA is already released ($(git tag --points-at "$GITHUB_SHA" | tr '\n' ' '))"; exit 1
+          fi
+          if ! [[ "$GITHUB_REF_NAME" =~ ^release/((0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*))$ ]]; then
+            echo "::error::branch '$GITHUB_REF_NAME' is not release/X.Y.Z (for example release/0.2.0)"; exit 1
+          fi
+          TAG="v${BASH_REMATCH[1]}"
+          if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
+            echo "::error::$TAG already exists: pick a new version branch"; exit 1
+          fi
+          last="$(git tag --list 'v*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1 || true)"
+          if [ -n "$last" ] && [ "$(printf '%s\n%s\n' "$last" "$TAG" | sort -V | tail -n 1)" != "$TAG" ]; then
+            echo "::error::$TAG is not higher than the latest release $last"; exit 1
+          fi
+          echo "release version: $TAG (previous: ${last:-none})"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: secrets present
+        env:
+          HAS_DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME != '' }}
+          HAS_DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN != '' }}
+          HAS_DEPLOY_REPO_TOKEN: ${{ secrets.DEPLOY_REPO_TOKEN != '' }}
+        run: |
+          missing=""
+          for name in DOCKERHUB_USERNAME DOCKERHUB_TOKEN DEPLOY_REPO_TOKEN; do
+            flag="HAS_$name"
+            if [ "${!flag}" != "true" ]; then missing="$missing $name"; fi
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::missing secret(s):${missing}. Add them to the GitHub environment 'release' (or as repository secrets): see work/ming-todo.md M-6"; exit 1
+          fi
+
+  # Same gate as CI: a red main must not be released. No secrets.
+  check:
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
+        with:
+          version: "0.5.31"
+          enable-cache: false
+      - run: uv sync --frozen
+      - run: make check
+
+  # Reserve the version before pushing the image: a failed run never reuses it.
+  tag:
+    needs: [prepare, check]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write # push the version tag; no repo code runs in this job
+    steps:
+      - name: create version tag
+        env:
+          TAG: ${{ needs.prepare.outputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA"
+
+  image:
+    needs: [prepare, tag]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: release
+    permissions:
+      contents: read
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: build and push
+        id: build
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        with:
+          context: .
+          push: true
+          platforms: linux/amd64         # the home server is an Intel Mac
+          tags: ${{ env.IMAGE }}:${{ needs.prepare.outputs.tag }}
+          provenance: mode=max
+          sbom: true
+
+      - name: validate digest
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          if ! [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error::build did not return a valid image digest"; exit 1
+          fi
+
+      # Start the exact pushed image and hit /health/live. If this fails, no PR is opened.
+      # The Docker Hub credential is removed before the container starts. APP_ENV stays at its default.
+      - name: smoke test pushed image
+        env:
+          REF: ${{ env.IMAGE }}@${{ steps.build.outputs.digest }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: |
+          docker pull "$REF"
+          docker logout
+          docker run -d --name smoke -p 127.0.0.1:8000:8000 -e APP_VERSION="$TAG" "$REF"
+          for _ in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8000/health/live | grep -qF "\"version\":\"$TAG\""; then echo "live ok"; docker rm -f smoke; exit 0; fi
+            sleep 1
+          done
+          docker logs smoke || true
+          docker rm -f smoke || true
+          echo "::error::the pushed image did not answer /health/live with version $TAG"; exit 1
+
+  deploy-pr:
+    needs: [prepare, image]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: release
+    permissions: {}
+    steps:
+      - name: pull request on the deployment repo
+        env:
+          GH_TOKEN: ${{ secrets.DEPLOY_REPO_TOKEN }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          DIGEST: ${{ needs.image.outputs.digest }}
+        run: |
+          if ! [[ "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "::error::invalid release tag"; exit 1
+          fi
+          if ! [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error::invalid image digest"; exit 1
+          fi
+          branch="release/$APP-$TAG"
+          gh auth setup-git
+          git clone --depth 1 https://github.com/mmlabs-online/deployment.git deployment
+          cd deployment
+          git switch -c "$branch"
+          mkdir -p "apps/$APP"
+          {
+            echo "# Written by the $APP release workflow for $TAG (commit $GITHUB_SHA). Do not edit by hand."
+            echo "MAIL_SERVICE_IMAGE=$IMAGE:$TAG@$DIGEST"
+            echo "MAIL_SERVICE_VERSION=$TAG"
+          } > "apps/$APP/release.env"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "apps/$APP/release.env"
+          if [ "$(git diff --cached --name-only)" != "apps/$APP/release.env" ]; then
+            echo "::error::the deployment change must touch only apps/$APP/release.env"; exit 1
+          fi
+          git commit -m "$APP $TAG"
+          git push origin "$branch"
+          gh pr create --repo mmlabs-online/deployment --base main --head "$branch" \
+            --title "$APP $TAG" \
+            --body "Deploys \`$IMAGE:$TAG@$DIGEST\` ($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$GITHUB_SHA). Merging runs deploy-$APP once the mail-service deployment entry exists (P5). The container needs APP_ENV=production and the deploy-env secrets listed in docs/spec-v1.md §8. Do not merge before P3 (auth) and P5 are done."

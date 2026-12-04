@@ -15,4 +15,5 @@ Never write a secret value here: name the secret and where Ming puts it.
       production deploy env (bot token never in `agent.env`). Needed by P5.
 - [ ] M-4 org-admin-api: issue `mail:send` credentials per caller app after the introspection ticket (P3) ships.
 - [ ] M-5 Cloudflare tunnel hostname `mail.mmlabs.online` → the mail-service container. Needed by P5.
+- [ ] M-6 mail-service release (MAIL-001b): in mmlabs-online/mail-service create GitHub environment `release` (deployment branches: `release/*`) with secrets DOCKERHUB_USERNAME, DOCKERHUB_TOKEN (Docker Hub access token, Read & Write, not Admin) and DEPLOY_REPO_TOKEN (fine-grained PAT on mmlabs-online/deployment only: Contents RW, Pull requests RW, with expiry). Recommended: a ruleset so only Ming can create `release/*` branches and `v*` tags. Needed by P5.
 - [x] (2026-12-04) Approve plan for MAIL-001: work/tickets/MAIL-001/plan.md (3 non-blocking questions with defaults in its "Blocking questions")
