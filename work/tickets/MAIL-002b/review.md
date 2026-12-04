@@ -117,3 +117,116 @@ None (to be filled by the orchestrator from `security-review.md` if appsec repor
   of D4; adjust wording when MAIL-006 lands or now as a docs `/solo`.
 - Per plan: orchestrator opens the `debt` issue for the `APP_ENV` image default (Q9), the `tests/test_template_guard.py`
   R4/R5 docstring drift (security consult Finding 4), and closes spaceM #86 with the PR link.
+
+## Attempt 2 — 2026-12-04
+Verdict: PASS
+
+Reviewed `git diff origin/main...HEAD` at `9308cde`, focus on the rework commit `087f96a` (appsec 🟡 findings 1–4, the
+💭 items appsec raised, and attempt-1 Issues 1–2). `0e6d7da` and `9308cde` touch only ticket bookkeeping.
+
+### Checks (run by reviewer)
+- `make check` (worktree, `9308cde`) — exit 0: `ruff check` All checks passed; `ruff format --check` 78 files already
+  formatted; `mypy app` Success: no issues found in 32 source files; `pytest -q` **328 passed**. Matches impl-log Attempt 2.
+- `docker build .` — not runnable here (no Docker daemon). CI check-runs on head SHA
+  `9308cdea14f1b660a802d23feebc3477533abc6d` (equals local HEAD): `docker` success, `check` success, `tier` success.
+
+Mutation checks (throwaway copy from `git archive HEAD` in the scratchpad, never in the worktree; baseline 328 passed):
+| # | Mutation | Result |
+|---|---|---|
+| 1a | Default_Ignorable range check removed (`or _is_ignorable(ch)` dropped) | **survives** (328 passed), see Issue 1 |
+| 1b | Probe keeps Mn/Me (`_PROBE_DROPPED = frozenset()`) | killed — `test_plain_text_rejects[evil.c̶om]` |
+| 2 | `model_config` check removed | killed — `test_model_config_checked_top_level[_AllowExtra]`; `-k model_config` 4 failed (top-level + nested) |
+| 2b | only `extra` checked (`hide_input_in_errors` dropped) | killed — `test_model_config_checked_top_level[_ShowInput]` |
+| 2c | plain/wrap `field_validator` check removed | killed — `test_decorator_validators_refused[plain]` |
+| 3 | `body: PreviewRequest` parameter restored (parse before auth) | killed — `test_unauthenticated_malformed_json_is_401[test]` |
+| 3b | `body` prefix dropped from re-raised `loc` | **survives**, see Issue 2 |
+| 3c | `exc.errors()` with input/ctx/url | survives — expected: the existing handler strips `input`/`ctx` (defence in depth); the sentinel test passes |
+| 3d | `openapi_extra` request body removed | killed — `test_preview_request_body_in_openapi` |
+| 4 | NFKC moved back after the length check | killed — `test_plain_text_max_length_after_nfkc` |
+| 5a | `copy.deepcopy` removed in `/v1/types` | killed — `test_types_does_not_mutate_registry_schema` |
+| 5b | `copy.copy` (shallow) instead | killed — same test |
+| 6a | `max_length` 1..2000 bound removed | killed — `test_plain_text_max_length_bounds[0]` |
+| 6b | metadata Before/Plain/Wrap check removed | killed — `test_field_metadata_validators_refused[before]` |
+| 6c | new schemes dropped from `_SCHEMES` | killed — `test_plain_text_rejects[skype:someone]` |
+
+Hostile-input probes (same copy): `evil͏.com`, `evil️.com`, `evil᠋.com`, `evil.c️om`, `evil.c̶om`
+all `plain_text_link`; decomposed `Nguyễn Văn À` accepted and stored precomposed; `"  hello  "` →
+`hello`; `Note: hello`, `9:00` accepted; `"ﷺ" * 5` with `max_length=5` rejected in all four field forms (required/optional,
+`= Field(...)` / `Annotated[..., Field(...)]`). HTTP (`test` env, authenticated): `{not json`, empty body, `\xff\xfe` →
+422 `json_invalid` with `loc ["body"]`; extra key → `loc ["body","evil"]`, no value echoed. `staging`, no header, 5 MB
+junk body → 401.
+
+### Acceptance criteria (attempt-2 items; AC1–AC5 evidence from Attempt 1 still holds, all those tests still pass)
+- [x] Item 1 — Default_Ignorable code points rejected after NFKC, probe without Mn/Me — `app/mail/text.py:23-35,66-72`;
+  `tests/test_plain_text.py` REJECTED rows for the five appsec strings, ACCEPTED row for decomposed Vietnamese (`:20`);
+  mutation 1b killed. The explicit range check is not pinned by a test (Issue 1).
+- [x] Item 2 — walker refuses any visited model without `extra="forbid"` and `hide_input_in_errors=True` —
+  `app/registry/model.py:79-84`; `test_model_config_checked_top_level`, `test_model_config_checked_nested`
+  (`tests/test_registry.py:234,240`); mutations 2, 2b killed.
+- [x] Item 3 — preview authenticates before reading/parsing; no body param; `model_validate_json`; `ValidationError` →
+  `RequestValidationError` with `body` loc; no input echoed; OpenAPI request body kept — `app/modules/preview/router.py:34-40,46-65`;
+  `test_unauthenticated_malformed_json_is_401[test|staging]` (`tests/test_caller.py:64`),
+  `test_preview_malformed_json_authenticated_is_422_no_input` (`tests/test_preview_api.py:151`),
+  `test_preview_request_body_in_openapi` (`:168`); mutations 3, 3d killed; `body` loc verified by probe only (Issue 2).
+- [x] Item 4 — NFKC before length — `app/mail/text.py:58-63,93` (`BeforeValidator` first); `test_plain_text_max_length_after_nfkc`
+  (`tests/test_plain_text.py:111`) asserts `string_too_long`; mutation 4 killed; impl-log deviation note corrected.
+- [x] Item 5 — deepcopy test can fail — `tests/test_types_api.py:56-62` calls the handler, asserts non-identity and mutates
+  the nested returned schema; mutations 5a and 5b killed (attempt-1 Issue 2 closed).
+- [x] Item 6 — `max_length` 1..2000 (`app/registry/model.py:71,105-112`; bounds 0/2001/1e9 refused, 1/2000 accepted);
+  Before/Plain/Wrap metadata validators refused except PlainText's own (`:97-102`, identity via `is_own_validator`);
+  plain/wrap `field_validator` refused (`:85-89`); schemes extended (`app/mail/text.py:36-38`). Mutations 6a–6c, 2c killed.
+  `EmailStr` row replaced by a bare-`str` row with an explanatory comment (attempt-1 nit addressed).
+- [x] Item 7 — `docs/spec-v1.md:340` says preview on staging waits for MAIL-006 (D4), consistent with `work/decisions.md` D4.
+- [x] All checks — `make check` green locally; `check` + `docker` green in CI on the same SHA.
+
+Ming verification after merge: none (unchanged from Attempt 1).
+
+Scope: `087f96a` touches only files already in the plan or in the review items (`app/mail/text.py`,
+`app/modules/preview/router.py`, `app/registry/model.py`, `docs/spec-v1.md`, five test files, impl-log). No new High path;
+`app/core/errors.py`, `app/core/config.py`, `work/backlog.md` untouched.
+
+### Issues
+#### Issue 1 — 🟡 should-fix — explicit Default_Ignorable check is not pinned by a test
+- **Where**: `app/mail/text.py:67` (`or _is_ignorable(ch)`); tests `tests/test_plain_text.py` REJECTED list.
+- **Expected**: removing the range check makes a test fail.
+- **Actual**: mutation 1a leaves 328 passed. Every new REJECTED row is a domain, which the Mn/Me-free probe already
+  catches; nothing exercises an ignorable that is not inside a domain or that is not Mn (`U+3164`, `U+115F`, `U+FFA0` are Lo).
+- **Fix instruction**: add REJECTED rows that only the range check catches, e.g. `"aㅤb"` (Hangul filler, Lo),
+  `"x️"` (VS16 outside a domain), `"a\U000e0100b"`. Fine as a follow-up in MAIL-007 if Ming prefers no third attempt.
+
+#### Issue 2 — 🟡 should-fix — `body` prefix on re-raised errors is not asserted
+- **Where**: `app/modules/preview/router.py:61`; `tests/test_preview_api.py:151-165`.
+- **Expected**: the test pins the envelope shape FastAPI used before (loc starts with `"body"`), since MAIL-004 will copy it.
+- **Actual**: mutation 3b (loc without `"body"`) leaves all tests green; correct today only by probe.
+- **Fix instruction**: in `test_preview_malformed_json_authenticated_is_422_no_input` assert
+  `r.json()["error"]["details"][0]["loc"] == ["body"]`, and add one well-formed-but-wrong-shape authenticated case asserting
+  e.g. `["body", "evil"]` for an extra key. Fine as a follow-up.
+
+### Rules (CLAUDE.md)
+No violations found. R1: no value echoed (sentinel test; `include_input=False`; handler strips input/ctx; registry
+messages name model path only). R2: `caller_app` still only from `get_caller`. R5: preview never sends. R7: 401/422 via the
+existing envelopes. R8: only planned/review-item files.
+
+### Blockers from review agents
+None. `security-review.md` Attempt 1 had no 🔴; its four 🟡 and the relevant 💭 are implemented (items 1–6 above).
+
+### Nits (do not block)
+- `app/mail/text.py:67` — VS16 is now refused anywhere, so `"Chúc mừng ❤️"` or `"☎️ 9:00"` get `plain_text_link`
+  ("links … not allowed"), a confusing message for an emoji. Safe default; if real names/notes need it, a reversible
+  decision issue could choose to strip VS15/VS16 instead of rejecting.
+- `app/mail/text.py:21-35` — unassigned (Cn) Default_Ignorable points (`U+2065`, `U+FFF0–FFF8`, `U+E0000`, `U+E0080–E00FF`,
+  `U+E01F0–E0FFF`) pass. Not exploitable today (Python IDNA gives punycode, UTS 46 disallows them), but adding `Cn` to
+  `_FORBIDDEN_CATEGORIES` is a one-word hardening.
+- `app/modules/preview/router.py:56` — the body is parsed whatever the `Content-Type` (a `text/plain` JSON body is now
+  accepted). Harmless while auth is a header (forces CORS preflight); worth a content-type check when MAIL-004 copies this.
+- Optional `PlainText | None = Field(max_length=…)` and the `Annotated[PlainText, Field(...)]` form give reason `too_long`,
+  required `= Field(...)` gives `string_too_long`. Pre-existing (same at `34a5c50`); clients see two reasons for one rule.
+- `app/registry/model.py:85-89` — `model_validator` (before/wrap/after) and `model_post_init` are not inspected; same
+  "deliberate code change" class as appsec 💭 1, leave to the R3 per-type review checklist.
+
+### Follow-ups (out of scope)
+- Issues 1 and 2 if not fixed in this PR: one `debt` issue (`project:mail-service`) or fold into MAIL-007.
+- MAIL-004/006: body-size cap and content-type check when `/v1/messages` copies the auth-before-parse pattern (appsec
+  follow-up still open).
+- Orchestrator per plan: debt issues for the `APP_ENV` image default and the `test_template_guard.py` docstring drift;
+  close spaceM #86 now that appsec Finding 1 is fixed.
