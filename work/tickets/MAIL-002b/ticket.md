@@ -9,7 +9,7 @@
 | Gate | plan-approval |
 | Depends on | MAIL-002 |
 | Needs Ming | — |
-| Attempts | 2 |
+| Attempts | 1 |
 | Created | 2026-12-04 |
 | Claimed by | claude@2026-12-04T14:46:54Z |
 | PR | https://github.com/mmlabs-online/mail-service/pull/14 |
