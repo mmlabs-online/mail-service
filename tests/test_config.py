@@ -1,0 +1,178 @@
+import pytest
+from pydantic import ValidationError
+
+from app.core.config import Settings
+from tests.conftest import PRODUCTION_ENV
+
+SENTINEL = "SENTINEL-do-not-leak-9f3a"
+
+REQUIRED = [
+    "SMTP_USERNAME",
+    "SMTP_PASSWORD",
+    "MAIL_FROM",
+    "ORG_ADMIN_API_URL",
+    "ORG_ADMIN_CREDENTIAL",
+    "ALERT_ZALO_BOT_TOKEN",
+    "ALERT_ZALO_CHAT_ID",
+]
+
+
+def _production(monkeypatch: pytest.MonkeyPatch, **overrides: str | None) -> None:
+    env = {**PRODUCTION_ENV, **overrides}
+    for key, value in env.items():
+        if value is None:
+            monkeypatch.delenv(key, raising=False)
+        else:
+            monkeypatch.setenv(key, value)
+
+
+def test_defaults_local_console(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("APP_ENV")
+    s = Settings()
+    assert s.app_env == "local"
+    assert s.mail_transport == "console"
+    assert s.docs_enabled is True
+    assert s.transport_configured is True
+
+
+@pytest.mark.parametrize("key", REQUIRED)
+def test_production_requires_keys(monkeypatch: pytest.MonkeyPatch, key: str) -> None:
+    _production(monkeypatch, **{key: None})
+    with pytest.raises(ValidationError) as exc:
+        Settings()
+    assert key in str(exc.value)
+
+
+def test_production_lists_all_missing_keys(monkeypatch: pytest.MonkeyPatch) -> None:
+    _production(monkeypatch, SMTP_USERNAME=None, MAIL_FROM=None, ALERT_ZALO_CHAT_ID=None)
+    with pytest.raises(ValidationError) as exc:
+        Settings()
+    assert "SMTP_USERNAME, MAIL_FROM, ALERT_ZALO_CHAT_ID" in str(exc.value)
+
+
+def test_production_error_names_not_values(monkeypatch: pytest.MonkeyPatch) -> None:
+    _production(
+        monkeypatch,
+        SMTP_USERNAME=None,
+        SMTP_PASSWORD=SENTINEL,
+        ORG_ADMIN_CREDENTIAL=SENTINEL,
+        ALERT_ZALO_BOT_TOKEN=SENTINEL,
+        MAIL_RECIPIENT_ALLOWLIST=f'["{SENTINEL}@example.com"]',
+    )
+    with pytest.raises(ValidationError) as exc:
+        Settings()
+    assert "SMTP_USERNAME" in str(exc.value)
+    assert SENTINEL not in str(exc.value)
+
+
+@pytest.mark.parametrize("transport", ["console", "mailpit"])
+def test_production_refuses_non_gmail_transport(
+    monkeypatch: pytest.MonkeyPatch, transport: str
+) -> None:
+    _production(monkeypatch, MAIL_TRANSPORT=transport)
+    with pytest.raises(ValidationError) as exc:
+        Settings()
+    assert "MAIL_TRANSPORT" in str(exc.value)
+
+
+def test_production_complete_ok(monkeypatch: pytest.MonkeyPatch) -> None:
+    _production(monkeypatch)
+    s = Settings()
+    assert s.mail_transport == "gmail"
+    assert s.docs_enabled is False
+
+
+def test_staging_gmail_requires_allowlist(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("APP_ENV", "staging")
+    monkeypatch.setenv("MAIL_TRANSPORT", "gmail")
+    with pytest.raises(ValidationError) as exc:
+        Settings()
+    assert "MAIL_RECIPIENT_ALLOWLIST" in str(exc.value)
+
+
+def test_staging_gmail_error_hides_allowlist_entries(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("APP_ENV", "staging")
+    monkeypatch.setenv("MAIL_TRANSPORT", "gmail")
+    monkeypatch.setenv("MAIL_RECIPIENT_ALLOWLIST", f'["{SENTINEL}@example.com", 5]')
+    with pytest.raises(ValidationError) as exc:
+        Settings()
+    assert SENTINEL not in str(exc.value)
+
+
+def test_staging_mailpit_needs_no_allowlist(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("APP_ENV", "staging")
+    monkeypatch.setenv("MAIL_TRANSPORT", "mailpit")
+    assert Settings().mail_recipient_allowlist == []
+
+
+def test_allowlist_parses_json_list(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("MAIL_RECIPIENT_ALLOWLIST", '["a@example.com"]')
+    assert Settings().mail_recipient_allowlist == ["a@example.com"]
+
+
+def test_invalid_value_error_hides_input(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("MAIL_TRANSPORT", SENTINEL)
+    with pytest.raises(ValidationError) as exc:
+        Settings()
+    assert "mail_transport" in str(exc.value)
+    assert SENTINEL not in str(exc.value)
+
+
+def test_secrets_are_secretstr(monkeypatch: pytest.MonkeyPatch) -> None:
+    _production(
+        monkeypatch,
+        SMTP_PASSWORD=SENTINEL,
+        ORG_ADMIN_CREDENTIAL=SENTINEL,
+        ALERT_ZALO_BOT_TOKEN=SENTINEL,
+    )
+    assert SENTINEL not in repr(Settings())
+
+
+@pytest.mark.parametrize(
+    ("env", "override", "expected"),
+    [
+        ("local", None, True),
+        ("test", None, True),
+        ("staging", None, True),
+        ("production", None, False),
+    ],
+)
+def test_docs_enabled_defaults(
+    monkeypatch: pytest.MonkeyPatch, env: str, override: str | None, expected: bool
+) -> None:
+    if env == "production":
+        _production(monkeypatch)
+    elif env == "staging":
+        monkeypatch.setenv("APP_ENV", "staging")
+    else:
+        monkeypatch.setenv("APP_ENV", env)
+    assert Settings().docs_enabled is expected
+
+
+def test_docs_enabled_override(monkeypatch: pytest.MonkeyPatch) -> None:
+    _production(monkeypatch, API_DOCS_ENABLED="true")
+    assert Settings().docs_enabled is True
+    monkeypatch.setenv("APP_ENV", "test")
+    monkeypatch.setenv("API_DOCS_ENABLED", "false")
+    assert Settings().docs_enabled is False
+
+
+@pytest.mark.parametrize(
+    ("transport", "env", "expected"),
+    [
+        ("console", {}, True),
+        ("mailpit", {}, True),
+        ("gmail", {}, False),
+        ("gmail", {"SMTP_USERNAME": "u", "SMTP_PASSWORD": "p", "MAIL_FROM": "f@example.com"}, True),
+        ("gmail", {"SMTP_USERNAME": "u", "SMTP_PASSWORD": "p"}, False),
+        ("gmail", {"SMTP_PASSWORD": "p", "MAIL_FROM": "f@example.com"}, False),
+        ("gmail", {"SMTP_USERNAME": "u", "MAIL_FROM": "f@example.com"}, False),
+    ],
+)
+def test_transport_configured(
+    monkeypatch: pytest.MonkeyPatch, transport: str, env: dict[str, str], expected: bool
+) -> None:
+    monkeypatch.setenv("MAIL_TRANSPORT", transport)
+    for k, v in env.items():
+        monkeypatch.setenv(k, v)
+    assert Settings().transport_configured is expected

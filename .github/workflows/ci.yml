@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - run: uv sync --frozen
+      - run: make check
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: build image
+        run: docker build -t mail-service:ci .
+      # Start the built image and hit /health/live (no secrets, no push, console transport).
+      - name: smoke test image
+        run: |
+          docker run -d --name smoke -p 127.0.0.1:8000:8000 -e APP_VERSION=smoke mail-service:ci
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8000/health/live | grep -q '"version":"smoke"'; then echo "live ok"; docker rm -f smoke; exit 0; fi
+            sleep 1
+          done
+          docker logs smoke || true
+          docker rm -f smoke || true
+          echo "::error::the image did not answer /health/live"; exit 1

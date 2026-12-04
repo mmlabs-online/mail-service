@@ -26,7 +26,11 @@ Same as org-admin-api, so code and habits transfer (do not change without Ming's
 | Runtime | one Docker image; deployed through `mmlabs-online/deployment` |
 
 ## Commands
-TODO(P1): created by the skeleton ticket, as in org-admin-api — `make install`, `make dev`, `make check`.
+- `make install` — `uv sync` (deps incl. dev)
+- `make dev` — run the API with reload; local default is `MAIL_TRANSPORT=console`, docs at `/docs`
+- `make check` — ruff lint + `ruff format --check`, `mypy --strict`, pytest (what CI runs)
+- `make format` — ruff fix + format
+- `docker build .` — build the image
 
 ## Rules (reviewer enforces these)
 
