@@ -19,7 +19,7 @@ _MESSAGE = (
 )
 _FORBIDDEN_CATEGORIES = frozenset({"Cc", "Cf", "Cn", "Zl", "Zp"})
 # Default_Ignorable_Code_Point characters outside Cf (they are Mn/Lo/Zs): IDNA maps them to nothing,
-# so `evil<U+FE0F>.com` would resolve as `evil.com`. The rest of the property is Cf or Cn (both forbidden above).
+# so `evil<U+FE0F>.com` would resolve as `evil.com`. The rest is Cf or Cn (forbidden above).
 _IGNORABLE_RANGES = (
     (0x034F, 0x034F),
     (0x115F, 0x1160),
