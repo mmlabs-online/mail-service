@@ -8,9 +8,10 @@ Never write a secret value here: name the secret and where Ming puts it.
 - Review and merge the PRs that `/run` opens (`/status` lists them). Agents never merge.
 
 ## Open
-- [ ] M-1 Approve `docs/spec-v1.md` (PLAN gate for the whole service; mail sending is High). Open questions in §12.
+- [ ] M-1 Approve `docs/spec-v1.md` (PLAN gate for the whole service; mail sending is High). Decisions M1–M13 in §0.
 - [ ] M-2 Gmail: create a new App Password on the org-admin-api Gmail account, only for mail-service
       (`SMTP_PASSWORD` in the mail-service production deploy env; never in `agent.env`). Needed by P5.
-- [ ] M-3 Admin alert channel (spec §12 Q1) and its token in the deploy env. Needed by P2/P5.
+- [ ] M-3 Zalo alert (spec M12): put `ALERT_ZALO_BOT_TOKEN` and `ALERT_ZALO_CHAT_ID` in the mail-service
+      production deploy env (bot token never in `agent.env`). Needed by P5.
 - [ ] M-4 org-admin-api: issue `mail:send` credentials per caller app after the introspection ticket (P3) ships.
 - [ ] M-5 Cloudflare tunnel hostname `mail.mmlabs.online` → the mail-service container. Needed by P5.
