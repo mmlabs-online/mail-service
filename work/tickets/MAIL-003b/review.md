@@ -166,3 +166,67 @@ None from this reviewer. `appsec-engineer` is run by the orchestrator; copy any 
 
 ### Follow-ups (out of scope)
 - Unchanged from Attempt 1 and `security-review.md` Attempt 1 (MAIL-003c lifespan/handler, MAIL-004 limits and mapping, deployment R8).
+
+## Attempt 3 — 2026-12-04
+Verdict: PASS
+
+Scope: `git diff 63564bd..HEAD` (HEAD d7bfe74). It touches only `tests/test_delivery_dispatcher.py`, `tests/test_delivery_ids.py`, `work/tickets/MAIL-003b/impl-log.md` and `ticket.md` (State REWORK → REVIEW). There is no production code. No `app/**` change since Attempt 2, so the appsec trigger does not fire again.
+
+### Checks (run by reviewer)
+- `make check`: exit 0. `All checks passed!`, `71 files already formatted`, `Success: no issues found in 26 source files`, `272 passed`. This matches impl-log Attempt 3.
+- `uv run pytest tests/test_delivery_dispatcher.py -q` x5: `51 passed` each time (2.26–2.81 s). The new tests step the loop with `_spin()` (`asyncio.sleep(0)` counts) and `asyncio.Event`s, not wall-clock time, so they are deterministic.
+- CI on d7bfe74 (PR #15): `check` success, `docker` success, `tier` success.
+- Mutation check, run in a fresh throwaway `git archive HEAD` copy, never in the worktree. Baseline in the copy: 272 passed. The file was restored and diffed after each mutation.
+
+  | Mutation | Result |
+  |---|---|
+  | M1: remove `add_done_callback` (`dispatcher.py:125`) | **killed**. 2 failed: `test_dead_worker_is_not_silent` and `test_dead_worker_without_mail_logs_dispatcher_stopped`. |
+  | M2: `submit` checks only `self._closing` (`dispatcher.py:81`) | **killed**. 1 failed: `test_submit_refuses_after_stray_worker_cancel`. |
+  | M3: `gather` → `suppress(CancelledError)` + `await worker` (`dispatcher.py:170`) | **killed**. 1 failed: `test_aclose_propagates_cancel_while_awaiting_worker`. |
+  | M4 (extra): `_HOST` accepts single-label hosts (`ids.py:7`, `)+` → `)*`) | **killed**. `a@intranet-localhost` and `a@bad domain-localhost` fail. |
+
+### Acceptance criteria (Attempt 2 open items)
+- [x] `submit` refuses once the worker is done. Evidence: `test_submit_refuses_after_stray_worker_cancel` (`tests/test_delivery_dispatcher.py:607`); M2 is killed.
+- [x] `aclose` propagates a caller cancel while it awaits the worker, and still drops. Evidence: `test_aclose_propagates_cancel_while_awaiting_worker` (`:667`). It asserts `CancelledError` and that `a` and `b` are `dropped`; M3 is killed.
+- [x] The Attempt 1 and 2 criteria still hold: the full suite is green and M1 is still killed.
+
+### Issues
+None.
+
+### Rules (CLAUDE.md)
+No violations found. R1 still holds:
+- No production code changed.
+- `grep` over `app/delivery/` finds no `exc_info`, `stack_info`, `str(exc)` or `repr(exc)`.
+- The deferred stray-cancel path (`dispatcher.py:129`) logs nothing at all, so it cannot leak exception text or mail content.
+- `dispatcher_stopped` keys are now checked against `ALLOWED_KEYS` (`:601`).
+
+### Blockers from review agents
+None. `security-review.md` Attempt 1 had no 🔴, and its 🟡 was closed in Attempt 2. There is no `app/**` change since then.
+
+### Whole-ticket sanity pass (`git diff origin/main...HEAD`)
+- 13 files: `app/delivery/{dispatcher,ids,status}.py`, their tests, and the ticket work files.
+- No High path outside the plan, and no out-of-plan files.
+- I re-read all of `dispatcher.py` (logging, `_run`, `_process`, `aclose`, `_drop_all`) and found nothing new.
+
+### Decision on the deferred stray-cancel logging
+I accept it as a follow-up. It does not block, for these reasons:
+- It was a 💭 nit in Attempt 2, not a rework item.
+- R1 is safe because that path does not log.
+- `submit` now refuses after a stray cancel, and the test pins it.
+- Only the in-flight record stays `queued` (in memory, M8). The rest of the queue is still dropped by `aclose` → `_drop_all`.
+- The only realistic trigger is event-loop teardown without `aclose`, which MAIL-003c's lifespan handles.
+- The implementer's coupling argument is valid. Setting `_closing` in the `cancelled()` branch would make the `submit` dead-worker check unreachable, so it could not be pinned. Logging and failing the in-flight id without setting `_closing` would avoid this, and that needs a design choice.
+
+Per spaceM §8 it must be tracked as a `debt` issue (`project:mail-service`), not only in impl-log.
+
+### Nits (do not block)
+- 💭 `tests/test_delivery_dispatcher.py:669`: `# type: ignore[arg-type]` is not needed. `Harness.make` takes `transport: Any`, and `mypy --strict tests/test_delivery_dispatcher.py` reports `Unused "type: ignore" comment [unused-ignore]`. It is harmless because `make typecheck` covers `app` only. Remove it.
+- 💭 `mypy` on that test file also reports 5 other errors (`:356`, `:514-517`). They are outside the check scope; noted for whoever later adds tests to `typecheck`.
+- 💭 Carried from Attempt 2: the `suppress(Exception)` around bookkeeping (`dispatcher.py:213`) is still untested.
+
+### Follow-ups (out of scope)
+- Stray worker cancel (`dispatcher.py:129`): when the worker is cancelled while `not self._closing`, log `dispatcher_stopped exc_type=CancelledError` and fail or drop the in-flight id. Keep the `submit` dead-worker check pinned. Fold it into MAIL-003c (lifespan) or a debt issue.
+- Unchanged from Attempt 2 (MAIL-003c lifespan/handler, MAIL-004 limits and mapping, deployment R8).
+
+### Ming verification after merge
+- None for this slice (plan.md §Ming verification after merge): the dispatcher is not wired into the app until MAIL-003c, so nothing can send.
