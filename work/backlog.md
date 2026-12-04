@@ -9,7 +9,7 @@ This board is changed only on `main`; each ticket's `ticket.md` is the source of
 | ID | Title | State | Priority | Size | Areas | Depends on | Gate | Attempts | Updated |
 |---|---|---|---|---|---|---|---|---|---|
 | MAIL-001 | Skeleton: FastAPI app, config, error envelope, health, make check, CI, Dockerfile | MERGED | P1 | M | architecture, api, security | — | plan-approval | 0 | 2026-12-04 |
-| MAIL-001b | Release workflow: release/X.Y.Z → image → deployment PR (from org-admin-api) | DONE | P1 | S | architecture, security | MAIL-001 | plan-approval | 0 | 2026-12-04 |
+| MAIL-001b | Release workflow: release/X.Y.Z → image → deployment PR (from org-admin-api) | MERGED | P1 | S | architecture, security | MAIL-001 | plan-approval | 0 | 2026-12-04 |
 | MAIL-002 | Mail type registry, Jinja2 renderer, /v1/types and /v1/preview | DONE | P1 | M | architecture, api, security | MAIL-001 | plan-approval | 2 | 2026-12-04 |
 | MAIL-002b | /v1 router, GET /v1/types, POST /v1/preview and the caller auth stub | BACKLOG | P1 | S | api, security | MAIL-002 | plan-approval | 0 | 2026-12-04 |
 | MAIL-003 | In-memory priority queue and worker, Gmail SMTP transport, console and Mailpit transports | MERGED | P1 | M | architecture, security | MAIL-001 | plan-approval | 1 | 2026-12-04 |
