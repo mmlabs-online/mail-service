@@ -1,0 +1,48 @@
+# MAIL-008: Port the 3 identity mail types from org-admin-api with golden tests
+
+| Field | Value |
+|---|---|
+| State | BACKLOG |
+| Priority | P2 |
+| Size | S |
+| Areas | api, security |
+| Gate | plan-approval |
+| Depends on | MAIL-002 |
+| Needs Ming | — |
+| Attempts | 0 |
+| Created | 2026-12-04 |
+| Claimed by | — |
+| PR | — |
+
+## Goal
+Verify, reset and invitation mails render from mail-service as org-admin-api renders them today (USR-44 style).
+
+## Scope reference
+docs/spec-v1.md §5 (IDENTITY_* rows), §9 Python; org-admin-api `app/modules/email/messages.py`, ADR-0007.
+
+## Scope
+- Types `IDENTITY_VERIFY_EMAIL`, `IDENTITY_PASSWORD_RESET`, `IDENTITY_ORG_INVITATION`, priority high, owner app `admin`
+- `mmlabs` layout with the inline logo (CID), constant subjects (no user data in headers)
+- Link check as `_checked_link` (http(s) origin with `#token=`)
+
+## Out of scope
+- Switching org-admin-api (P6c, org-admin-api ticket)
+- ADM-052 bug-report mail (later type)
+
+## Acceptance criteria
+- [ ] Each type matches org-admin-api's current subject, text and HTML for the same input
+- [ ] A link without `#token=` or with a non-http(s) scheme → 422
+- [ ] Subjects are constants; no data value appears in any header
+- [ ] The logo is attached once as an inline part
+
+## Technical notes
+- Generate snapshots by calling org-admin-api's builders with fixed links
+
+## Test plan
+- Golden tests; link validation tests
+
+## Notes / answers from Ming
+—
+
+## Handoff
+- 2026-12-04 — claude — BACKLOG; created from the spec §10 plan (spaceM debt issue #82). Gate `plan-approval`: touches High paths (`app/**`).

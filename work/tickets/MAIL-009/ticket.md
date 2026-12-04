@@ -1,0 +1,48 @@
+# MAIL-009: SIMAP_DEVICE_ASSIGN mail type
+
+| Field | Value |
+|---|---|
+| State | BACKLOG |
+| Priority | P2 |
+| Size | S |
+| Areas | api |
+| Gate | plan-approval |
+| Depends on | MAIL-002 |
+| Needs Ming | — |
+| Attempts | 0 |
+| Created | 2026-12-04 |
+| Claimed by | — |
+| PR | — |
+
+## Goal
+simap can tell a member that a device was assigned to them.
+
+## Scope reference
+docs/spec-v1.md §5 (`SIMAP_DEVICE_ASSIGN`, draft fields), decisions M9, M13.
+
+## Scope
+- Type `SIMAP_DEVICE_ASSIGN`, owner app `simap`, priority normal, `mmlabs` layout
+- Data: `member_name`, `device{name, code?, type?}`, `assigned_by`, `assigned_at` (with timezone), `link?` (simap origin)
+- Recipient = the assigned member (caller's choice; one `to`)
+
+## Out of scope
+- Unassign / return mails (later types if simap needs them)
+- simap's own sending code (simap ticket, P6b)
+
+## Acceptance criteria
+- [ ] Valid data renders subject `A device was assigned to you: <device name>` plus HTML and text
+- [ ] Optional fields absent → their rows are omitted, no empty labels
+- [ ] `assigned_at` renders in the timezone given; missing timezone → 422
+- [ ] Golden test covers full and minimal data
+
+## Technical notes
+- Fields are a draft until simap has a spec; confirm with Ming at PLAN if simap's spec exists by then
+
+## Test plan
+- Golden tests; schema tests
+
+## Notes / answers from Ming
+—
+
+## Handoff
+- 2026-12-04 — claude — BACKLOG; created from the spec §10 plan (spaceM debt issue #82). Gate `plan-approval`: touches High paths (`app/**`).

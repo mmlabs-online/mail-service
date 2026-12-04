@@ -1,0 +1,49 @@
+# MAIL-007: Port the 7 calechip mail types with golden tests
+
+| Field | Value |
+|---|---|
+| State | BACKLOG |
+| Priority | P2 |
+| Size | M |
+| Areas | api, security |
+| Gate | plan-approval |
+| Depends on | MAIL-002 |
+| Needs Ming | — |
+| Attempts | 0 |
+| Created | 2026-12-04 |
+| Claimed by | — |
+| PR | — |
+
+## Goal
+calechip's event and invitation mails render from mail-service exactly as they do today, ready for calechip to switch.
+
+## Scope reference
+docs/spec-v1.md §5 (CALECHIP_* rows), §9 calechip; calechip `supabase/functions/send-event-email/template.ts` (EVT-05, EVT-08, MIR-19-e).
+
+## Scope
+- Types: `CALECHIP_EVENT_CREATED`, `_EVENT_INVITED`, `_ATTENDANCE_APPROVED`, `_ATTENDANCE_REJECTED`, `_ATTENDANCE_REMOVED`, `_INVITATION_GUEST`, `_INVITATION_MEMBER`
+- Data models mirroring `parseEventEmailRequest` / `parseInvitationEmailRequest` (snake_case), incl. `org_code` shape and `guest_token`
+- `calechip` layout; links built from calechip's app URL and `org_code`
+- Golden snapshots generated from today's `renderEventEmail` / `renderInvitationEmail` output for fixed inputs
+
+## Out of scope
+- Changing calechip's DB functions or removing its Edge Function (calechip ticket, P6a)
+
+## Acceptance criteria
+- [ ] Each of the 7 types renders subject, HTML and text matching today's output for the same input (allowed diffs listed in the PR)
+- [ ] Data that `template.ts` rejects is rejected here with 422
+- [ ] `invitation_guest` link carries the guest token; the token never appears in logs
+- [ ] Dates render as today (`formatEventDates`, weekday line)
+
+## Technical notes
+- Snapshot generation: run calechip's `template.ts` once with Deno/Node to produce expected HTML; commit only the outputs
+
+## Test plan
+- Golden tests per type; schema tests for invalid data
+- Manual: preview each type
+
+## Notes / answers from Ming
+—
+
+## Handoff
+- 2026-12-04 — claude — BACKLOG; created from the spec §10 plan (spaceM debt issue #82). Gate `plan-approval`: touches High paths (`app/**`).

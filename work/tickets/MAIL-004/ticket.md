@@ -1,0 +1,54 @@
+# MAIL-004: POST /v1/messages and GET /v1/messages/{id} with in-memory idempotency
+
+| Field | Value |
+|---|---|
+| State | BACKLOG |
+| Priority | P1 |
+| Size | M |
+| Areas | api, security |
+| Gate | plan-approval |
+| Depends on | MAIL-002, MAIL-003 |
+| Needs Ming | — |
+| Attempts | 0 |
+| Created | 2026-12-04 |
+| Claimed by | — |
+| PR | — |
+
+## Goal
+Expose the public send API: validate, render, queue and report status, with required idempotency keys so caller retries never duplicate mail.
+
+## Scope reference
+docs/spec-v1.md §6.1, §6.2, §7.2; decisions M8, M11, M13 (one recipient).
+
+## Scope
+- `POST /v1/messages` {type, to, locale?, data}: 202 `{id, status: queued}`; required `Idempotency-Key` (≤ 128 chars)
+- Idempotency store in memory (24 h, bounded): same key + same body → 200 same response; different body → 409 `idempotency_conflict`
+- Errors: 422 `unknown_type` / `invalid_data` / `link_not_allowed`, 403 `type_not_allowed`, 503 `queue_full`
+- `GET /v1/messages/{id}`: own app only; never recipient or data
+- Exactly one recipient; reject lists, cc/bcc
+
+## Out of scope
+- Real key verification (MAIL-006; a stub identifies the app until then)
+- Pause / `503 sending_paused` (MAIL-005)
+
+## Acceptance criteria
+- [ ] A valid request returns 202 and the message reaches the transport once
+- [ ] Replaying the same key and body returns 200 with the same id and does not queue a second mail
+- [ ] Same key with a different body returns 409
+- [ ] Missing `Idempotency-Key` returns 422; an address list in `to` returns 422
+- [ ] A type owned by another app returns 403 `type_not_allowed`
+- [ ] `GET /v1/messages/{id}` of another app's message returns 404; the body never contains the recipient
+
+## Technical notes
+- Files: `app/api/v1/messages.py`, `app/core/idempotency.py`
+- Hash the canonical body for idempotency comparison; never store the raw body beyond the queue
+
+## Test plan
+- API tests with httpx and the fake transport
+- Manual: curl example from spec §9 against Mailpit
+
+## Notes / answers from Ming
+—
+
+## Handoff
+- 2026-12-04 — claude — BACKLOG; created from the spec §10 plan (spaceM debt issue #82). Gate `plan-approval`: touches High paths (`app/**`).

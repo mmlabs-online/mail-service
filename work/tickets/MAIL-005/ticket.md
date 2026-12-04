@@ -1,0 +1,51 @@
+# MAIL-005: Pause sending on Gmail quota/auth errors, GET /v1/status and Zalo alert to Ming
+
+| Field | Value |
+|---|---|
+| State | BACKLOG |
+| Priority | P1 |
+| Size | S |
+| Areas | api, security |
+| Gate | plan-approval |
+| Depends on | MAIL-003 |
+| Needs Ming | — |
+| Attempts | 0 |
+| Created | 2026-12-04 |
+| Claimed by | — |
+| PR | — |
+
+## Goal
+When Gmail refuses for quota or login, stop sending for 1 h, keep the queue, tell callers and alert Ming once.
+
+## Scope reference
+docs/spec-v1.md §7.1 (pause), §7.3, §6.2 (`/v1/status`), §8 (`ALERT_ZALO_*`); decisions M7, M12.
+
+## Scope
+- Pause state: on `quota` or `auth`, pause all sending 1 h; queued mail stays queued
+- While paused, `POST /v1/messages` returns 503 `sending_paused` with `Retry-After` and `details.reason` (`quota`|`auth`)
+- `GET /v1/status` `{sending: ok|paused, reason?, paused_until?}`; `/health/ready` degraded while paused
+- Zalo alert to Ming once per pause and once on resume (`ALERT_ZALO_BOT_TOKEN`, `ALERT_ZALO_CHAT_ID`); alert failure is logged, never blocks sending
+- Log `mail_paused reason=…` / `mail_resumed`
+
+## Out of scope
+- Any per-app or daily cap (M7: none)
+
+## Acceptance criteria
+- [ ] A `quota` error pauses sending: no transport call for 1 h (fake clock), queued messages remain and are sent after
+- [ ] During the pause, new sends get 503 `sending_paused` with `Retry-After`
+- [ ] Exactly one alert per pause and one on resume, even with many queued messages
+- [ ] The alert text contains no recipient, data or SMTP reply text
+- [ ] A failing Zalo call does not crash the worker or change the pause
+
+## Technical notes
+- Zalo bot API host must be reachable from the production server; token only in the deploy env (ming-todo M-3)
+
+## Test plan
+- Unit with fake clock, fake transport and fake alert client
+- Manual: force `quota` with a fake transport in local and watch `/v1/status`
+
+## Notes / answers from Ming
+—
+
+## Handoff
+- 2026-12-04 — claude — BACKLOG; created from the spec §10 plan (spaceM debt issue #82). Gate `plan-approval`: touches High paths (`app/**`).
