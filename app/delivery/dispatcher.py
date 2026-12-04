@@ -1,7 +1,9 @@
 """In-memory priority dispatcher: one worker, paced, inline retry, bounded shutdown drain.
 
 Nothing is persisted (M8). Memory: with the 512 KiB per-message cap the queue can hold about
-1 001 x 512 KiB (~0.5 GiB) in the worst case; the HTTP layer adds its own body limit.
+1 001 x 512 KiB (~0.5 GiB serialised) in the worst case; a live `EmailMessage` is 2-3x its
+serialised size, so plan for about 1-1.5 GiB resident in the worst case. The HTTP layer adds
+its own body limit, which is the real bound.
 
 R1: `_log` is the only log path. It never receives the recipient or the message, and no
 exception object is stored, printed or logged (their text and context can quote the recipient).
@@ -71,16 +73,23 @@ class Dispatcher:
         self._seq = itertools.count()
         self._closing = False
         self._worker: asyncio.Task[None] | None = None
-        self._in_flight_id: str | None = None  # an id, never the mail
+        self._in_flight: tuple[str, str, str] | None = None  # (id, type, app), never the mail
         self._last_call = float("-inf")
 
     def submit(self, mail: OutboundMail) -> Literal["queued", "suppressed"]:
         """Synchronous (no await). Raises `DispatcherClosed`/`QueueFull` or `ValueError`."""
-        if self._closing:
+        if self._closing or (self._worker is not None and self._worker.done()):
             raise DispatcherClosed
         if mail.id in self._status:
             raise ValueError("duplicate message id")
-        if len(mail.message.as_bytes()) > MAX_MESSAGE_BYTES:
+        size: int | None
+        try:
+            size = len(mail.message.as_bytes())
+        except Exception:  # the error text can quote header values
+            size = None
+        if size is None:  # raised outside the handler: no __context__
+            raise ValueError("message not serialisable")
+        if size > MAX_MESSAGE_BYTES:
             raise ValueError("message too large")
         msg = mail.message
         if msg["Message-ID"] is None:
@@ -113,6 +122,27 @@ class Dispatcher:
     def start(self) -> None:
         if self._worker is None and not self._closing:
             self._worker = asyncio.create_task(self._run(), name="mail-dispatcher")
+            self._worker.add_done_callback(self._on_worker_done)
+
+    def _on_worker_done(self, task: "asyncio.Task[None]") -> None:
+        """The worker died on its own: stop accepting, log the type only, release the mail."""
+        if task.cancelled():
+            return
+        exc = task.exception()  # marks it retrieved, so asyncio never logs its message
+        if exc is None:
+            return
+        name = type(exc).__qualname__
+        del exc
+        self._closing = True
+        ref, self._in_flight = self._in_flight, None
+        if ref is None:
+            self._log(logging.ERROR, "dispatcher_stopped", exc_type=name)
+        else:
+            record = self._status.get(ref[0])
+            if record is not None and record.status == "queued":
+                self._status.update(ref[0], status="failed", last_error_kind="internal")
+            self._log(logging.ERROR, "mail_failed", ref, kind="internal", exc_type=name)
+        self._worker = None  # the task keeps its traceback, and so the mail, alive
 
     async def aclose(
         self,
@@ -126,14 +156,23 @@ class Dispatcher:
         self._closing = True
         in_flight_id: str | None = None
         worker, self._worker = self._worker, None  # a finished task keeps its traceback alive
-        if worker is not None and not worker.done():
-            with contextlib.suppress(TimeoutError):
-                await asyncio.wait_for(self._queue.join(), timeout)
-            in_flight_id = self._in_flight_id
-            worker.cancel()  # also interrupts a backoff sleep longer than the drain
-            with contextlib.suppress(asyncio.CancelledError):
-                await worker
-        del worker
+        try:
+            if worker is not None and not worker.done():
+                with contextlib.suppress(TimeoutError):
+                    await asyncio.wait_for(self._queue.join(), timeout)
+        finally:
+            try:
+                if worker is not None and not worker.done():
+                    if self._in_flight is not None:
+                        in_flight_id = self._in_flight[0]
+                    worker.cancel()  # also interrupts a backoff sleep longer than the drain
+                    # gather, not suppress(CancelledError): a cancel aimed at us still propagates
+                    await asyncio.gather(worker, return_exceptions=True)
+            finally:
+                del worker
+                self._drop_all(in_flight_id)
+
+    def _drop_all(self, in_flight_id: str | None) -> None:
         dropped = 0
         if in_flight_id is not None:
             dropped += self._drop(in_flight_id)
@@ -160,7 +199,7 @@ class Dispatcher:
             item = await self._queue.get()
             mail = item[2]
             del item
-            self._in_flight_id = mail.id
+            self._in_flight = (mail.id, mail.type, mail.app)
             failure: str | None = None
             try:
                 await self._process(mail)
@@ -169,13 +208,16 @@ class Dispatcher:
             except Exception as exc:  # the worker must never die
                 failure = type(exc).__qualname__
             finally:
-                self._in_flight_id = None
                 self._queue.task_done()
             if failure is not None:
-                record = self._status.get(mail.id)
-                if record is not None and record.status == "queued":
-                    self._status.update(mail.id, status="failed", last_error_kind="internal")
-                self._log(logging.WARNING, "mail_failed", mail, kind="internal", exc_type=failure)
+                with contextlib.suppress(Exception):  # bookkeeping must not end the loop
+                    record = self._status.get(mail.id)
+                    if record is not None and record.status == "queued":
+                        self._status.update(mail.id, status="failed", last_error_kind="internal")
+                    self._log(
+                        logging.WARNING, "mail_failed", mail, kind="internal", exc_type=failure
+                    )
+            self._in_flight = None  # stays set if the task dies: the done-callback reads it
             del mail
 
     async def _process(self, mail: OutboundMail) -> None:
@@ -216,7 +258,7 @@ class Dispatcher:
         self,
         level: int,
         event: str,
-        mail: OutboundMail | None = None,
+        mail: OutboundMail | tuple[str, str, str] | None = None,
         *,
         attempt: int | None = None,
         smtp_code: int | None = None,
@@ -227,7 +269,8 @@ class Dispatcher:
     ) -> None:
         fields: list[tuple[str, object]] = []
         if mail is not None:
-            fields += [("id", mail.id), ("type", mail.type), ("app", mail.app)]
+            ident = (mail.id, mail.type, mail.app) if isinstance(mail, OutboundMail) else mail
+            fields += [("id", ident[0]), ("type", ident[1]), ("app", ident[2])]
         fields += [
             ("attempt", attempt),
             ("smtp_code", smtp_code),

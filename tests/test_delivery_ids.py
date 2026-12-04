@@ -23,6 +23,9 @@ def test_new_message_id_format() -> None:
         ("a@bad domain", "localhost"),
         ("a@xn--ü.vn", "localhost"),
         ("a@<x>.test", "localhost"),
+        ("mmlabs <noreply@x.com>", "x.com"),
+        ("a@localhost", "localhost"),
+        ("a@x\\y.com", "localhost"),
     ],
 )
 def test_msgid_domain(value: str | None, expected: str) -> None:

@@ -554,3 +554,87 @@ async def test_log_keys_whitelist(h: Harness, caplog: pytest.LogCaptureFixture) 
     for line in lines:
         assert line.startswith("mail_")
         assert set(KEY_RE.findall(line)) <= ALLOWED_KEYS
+
+
+class _Fatal(BaseException):
+    pass
+
+
+def _fatal() -> None:
+    raise _Fatal(SENTINEL)
+
+
+async def test_dead_worker_is_not_silent(h: Harness, caplog: pytest.LogCaptureFixture) -> None:
+    d = h.make(FakeTransport([_fatal]))
+    mail = _mail()
+    ref = weakref.ref(mail)
+    d.submit(mail)
+    d.start()
+    del mail
+    await _spin()
+    gc.collect()
+    assert _lines(caplog, "mail_failed") == [
+        "mail_failed id=m1 type=T_TYPE app=app kind=internal exc_type=_Fatal"
+    ]
+    assert _lines(caplog, "dispatcher_stopped") == []
+    assert h.status("m1") == "failed"
+    assert SENTINEL not in caplog.text
+    assert all(r.exc_info is None for r in caplog.records)
+    with pytest.raises(DispatcherClosed):
+        d.submit(_mail("m2"))
+    assert ref() is None
+
+
+async def test_dead_worker_without_mail_logs_dispatcher_stopped(
+    h: Harness, caplog: pytest.LogCaptureFixture
+) -> None:
+    d = h.make()
+
+    async def broken_get() -> Any:
+        raise _Fatal(SENTINEL)
+
+    d._queue.get = broken_get  # type: ignore[method-assign]
+    d.start()
+    await _spin()
+    gc.collect()
+    assert _lines(caplog, "dispatcher_stopped") == ["dispatcher_stopped exc_type=_Fatal"]
+    assert SENTINEL not in caplog.text
+    with pytest.raises(DispatcherClosed):
+        d.submit(_mail())
+
+
+class _BadMessage(EmailMessage):
+    def as_bytes(self, *args: Any, **kwargs: Any) -> bytes:
+        raise UnicodeEncodeError("ascii", SENTINEL, 0, 1, SENTINEL)
+
+
+async def test_submit_unserialisable_maps_to_value_error(h: Harness) -> None:
+    d = h.make()
+    bad = _BadMessage()
+    bad.set_content("x")
+    mail = OutboundMail(
+        id="m1", type="T_TYPE", app="app", priority="normal", to=ADDRESS, message=bad
+    )
+    with pytest.raises(ValueError, match="not serialisable") as info:
+        d.submit(mail)
+    assert info.value.__context__ is None
+    assert SENTINEL not in str(info.value)
+    assert h.status("m1") is None
+
+
+async def test_aclose_propagates_cancellation_and_still_drops(h: Harness) -> None:
+    d = h.make(FakeTransport(["block"]))
+    d.submit(_mail("a"))
+    d.submit(_mail("b"))
+    d.start()
+    await _spin()
+    worker = d._worker
+    assert worker is not None
+    closer = asyncio.create_task(d.aclose(timeout=10))
+    await _spin()
+    closer.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await closer
+    await _spin()
+    assert worker.done()
+    assert (h.status("a"), h.status("b")) == ("dropped", "dropped")
