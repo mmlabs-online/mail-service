@@ -10,6 +10,9 @@
 #   DOCKERHUB_USERNAME, DOCKERHUB_TOKEN  push to mingming21400/mail-service (token: Read & Write, not Admin)
 #   DEPLOY_REPO_TOKEN                    fine-grained PAT on mmlabs-online/deployment only:
 #                                        Contents read/write, Pull requests read/write, with an expiry
+#
+# The "commit is on main" check only catches mistakes: a pushed release/* commit runs its own copy of
+# this file. The security control is the release/* branch ruleset in M-6.
 
 name: release
 

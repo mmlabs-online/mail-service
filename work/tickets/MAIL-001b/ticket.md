@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| State | REVIEW |
+| State | DONE |
 | Priority | P1 |
 | Size | S |
 | Areas | architecture, security |
@@ -11,8 +11,8 @@
 | Needs Ming | — |
 | Attempts | 0 |
 | Created | 2026-12-04 |
-| Claimed by | claude@2026-12-04T14:19:55Z |
-| PR | — |
+| Claimed by | — |
+| PR | https://github.com/mmlabs-online/mail-service/pull/4 |
 
 ## Goal
 A push of `release/X.Y.Z` builds and pushes the mail-service image and opens a deployment PR, like org-admin-api.
@@ -49,3 +49,9 @@ Plan approved (2026-12-04, batch 2026-12-04-1). Questions 1–5 take their defau
 
 ## Handoff
 - 2026-12-04 — claude — BACKLOG; created from the MAIL-001 planner's split proposal.
+
+### 2026-12-04 — claude — DONE
+- Agent calls: implementer×1 sonnet, reviewer×1 opus, appsec-engineer×1 opus (batch 2026-12-04-1)
+- Done: release.yml (5 jobs, SHA-pinned, least privilege), M-6 in ming-todo. Review PASS attempt 1; appsec no 🔴. After PASS the orchestrator reworded M-6 (release/* ruleset required, v* tag ruleset restricts update/delete only, deployment main protection) and added a header note that the on-main guard is not a security boundary (reviewer issue 1 + appsec 🟡 1-3).
+- In progress / next: Ming reviews and merges PR #4 (High tier).
+- Gotchas: gh auth setup-git and REST tag creation only provable on GitHub: watch the first real run after M-6.
