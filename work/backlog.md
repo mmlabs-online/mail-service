@@ -13,7 +13,7 @@ This board is changed only on `main`; each ticket's `ticket.md` is the source of
 | MAIL-002 | Mail type registry, Jinja2 renderer, /v1/types and /v1/preview | MERGED | P1 | M | architecture, api, security | MAIL-001 | plan-approval | 2 | 2026-12-04 |
 | MAIL-002b | /v1 router, GET /v1/types, POST /v1/preview and the caller auth stub | IN_PROGRESS | P1 | S | api, security | MAIL-002 | plan-approval | 0 | 2026-12-04 |
 | MAIL-003 | In-memory priority queue and worker, Gmail SMTP transport, console and Mailpit transports | MERGED | P1 | M | architecture, security | MAIL-001 | plan-approval | 1 | 2026-12-04 |
-| MAIL-003b | Dispatcher: priority queue, pacing, retry, drain, staging allowlist, status store, lifespan | IN_PROGRESS | P1 | M | architecture, security | MAIL-003 | plan-approval | 0 | 2026-12-04 |
+| MAIL-003b | Dispatcher: priority queue, pacing, retry, drain, staging allowlist, status store, lifespan | DONE | P1 | M | architecture, security | MAIL-003 | plan-approval | 2 | 2026-12-04 |
 | MAIL-003c | Dispatcher slice 2: staging allowlist, production refusal, lifespan and wiring, app logging | BACKLOG | P1 | S | architecture, security | MAIL-003b | plan-approval | 0 | 2026-12-04 |
 | MAIL-004 | POST /v1/messages and GET /v1/messages/{id} with in-memory idempotency | BACKLOG | P1 | M | api, security | MAIL-002b, MAIL-003c | plan-approval | 0 | 2026-12-04 |
 | MAIL-005 | Pause sending on Gmail quota/auth errors, GET /v1/status and Zalo alert to Ming | BACKLOG | P1 | S | api, security | MAIL-003c | plan-approval | 0 | 2026-12-04 |
