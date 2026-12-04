@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| State | PLANNING |
+| State | IN_PROGRESS |
 | Priority | P1 |
 | Size | M |
 | Areas | architecture, api, security |
@@ -11,7 +11,7 @@
 | Needs Ming | — |
 | Attempts | 0 |
 | Created | 2026-12-04 |
-| Claimed by | claude@2026-12-04T13:17:11Z |
+| Claimed by | claude@2026-12-04T14:19:55Z |
 | PR | — |
 
 ## Goal
@@ -49,7 +49,7 @@ docs/spec-v1.md §5 (registry), §6.2 (`/v1/types`, `/v1/preview`); CLAUDE.md R3
 - Manual: preview the example type in a browser
 
 ## Notes / answers from Ming
-—
+Plan approved (2026-12-04, batch 2026-12-04-1). Split approved (slice 1 here, rest in MAIL-002b). Q7 default: `MAIL_APP_ORIGINS` as D3 (already recorded in `work/decisions.md` on main — do not edit decisions.md on this branch).
 
 ## Handoff
 - 2026-12-04 — claude — BACKLOG; created from the spec §10 plan (spaceM debt issue #82). Gate `plan-approval`: touches High paths (`app/**`).
