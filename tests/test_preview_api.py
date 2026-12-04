@@ -146,3 +146,29 @@ async def test_preview_mounted_in_staging(example_registry: Registry) -> None:
         r = await c.post("/v1/preview", json=_body(), headers=SIMAP)
     assert "/v1/preview" in spec.json()["paths"]
     assert r.status_code == 401
+
+
+async def test_preview_malformed_json_authenticated_is_422_no_input(
+    example_registry: Registry,
+) -> None:
+    sentinel = "SENTINEL-do-not-leak-3f9a"
+    async with _client(example_registry) as c:
+        r = await c.post(
+            "/v1/preview",
+            content=f'{{"type": "{sentinel}", not json'.encode(),
+            headers={**SIMAP, "Content-Type": "application/json"},
+        )
+    assert r.status_code == 422
+    assert r.json()["error"]["code"] == "validation_error"
+    for item in r.json()["error"]["details"]:
+        assert set(item) == {"type", "loc", "msg"}
+    assert sentinel not in r.text
+
+
+async def test_preview_request_body_in_openapi(example_registry: Registry) -> None:
+    async with _client(example_registry) as c:
+        spec = (await c.get("/openapi.json")).json()
+    schema = spec["paths"]["/v1/preview"]["post"]["requestBody"]["content"]["application/json"][
+        "schema"
+    ]
+    assert schema["required"] == ["type", "data"]

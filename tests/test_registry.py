@@ -1,7 +1,7 @@
 from datetime import date, datetime
 from decimal import Decimal
 from enum import StrEnum
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 import pytest
 from pydantic import (
@@ -9,11 +9,16 @@ from pydantic import (
     AnyUrl,
     AwareDatetime,
     BaseModel,
+    BeforeValidator,
+    ConfigDict,
     Field,
     HttpUrl,
+    PlainValidator,
     SecretStr,
+    WrapValidator,
     constr,
     create_model,
+    field_validator,
 )
 
 from app.mail.text import PlainText
@@ -146,6 +151,9 @@ def _model(**fields: object) -> type[MailData]:
 _REFUSED: list[tuple[str, object]] = [
     ("str", str),
     ("constr", constr(max_length=5)),
+    # `EmailStr` is not exercised: it needs `email-validator`, which is not installed; it is
+    # refused by the same default-deny branch as the rows here.
+    ("bare_str_max_length", Annotated[str, Field(max_length=5)]),
     ("float", float),
     ("naive_datetime", datetime),
     ("any_url", AnyUrl),
@@ -210,3 +218,83 @@ def test_plain_text_needs_max_length(test_renderer: Renderer) -> None:
 def test_recursive_model_refused(test_renderer: Renderer) -> None:
     with pytest.raises(RegistryError, match="recursive"):
         build_registry([_t(data=_SelfRef, link_fields=())], test_renderer)
+
+
+class _AllowExtra(MailData):
+    model_config = ConfigDict(extra="allow", frozen=True, hide_input_in_errors=True)
+    n: int
+
+
+class _ShowInput(MailData):
+    model_config = ConfigDict(extra="forbid", frozen=True, hide_input_in_errors=False)
+    n: int
+
+
+@pytest.mark.parametrize("bad", [_AllowExtra, _ShowInput])
+def test_model_config_checked_top_level(test_renderer: Renderer, bad: type[MailData]) -> None:
+    with pytest.raises(RegistryError, match=r"<root> must keep extra='forbid'"):
+        build_registry([_t(data=bad, link_fields=())], test_renderer)
+
+
+@pytest.mark.parametrize("bad", [_AllowExtra, _ShowInput])
+def test_model_config_checked_nested(test_renderer: Renderer, bad: type[MailData]) -> None:
+    data = _model(event=(bad, ...))
+    with pytest.raises(RegistryError, match=r"data model event must keep extra='forbid'"):
+        build_registry([_t(data=data, link_fields=())], test_renderer)
+
+
+@pytest.mark.parametrize("max_length", [0, 2001, 10**9])
+def test_plain_text_max_length_bounds(test_renderer: Renderer, max_length: int) -> None:
+    data = _model(x=(PlainText, Field(max_length=max_length)))
+    with pytest.raises(RegistryError, match=r"max_length must be 1\.\.2000"):
+        build_registry([_t(data=data, link_fields=())], test_renderer)
+
+
+@pytest.mark.parametrize("max_length", [1, 2000])
+def test_plain_text_max_length_bounds_accepted(test_renderer: Renderer, max_length: int) -> None:
+    data = _model(x=(PlainText, Field(max_length=max_length)))
+    build_registry([_t(data=data, link_fields=())], test_renderer)
+
+
+_BAD_VALIDATORS: list[tuple[str, object]] = [
+    ("before", Annotated[int, BeforeValidator(lambda v: v)]),
+    ("plain", Annotated[int, PlainValidator(lambda v: v)]),
+    ("wrap", Annotated[int, WrapValidator(lambda v, h: v)]),
+    ("plain_text_before", Annotated[PlainText, BeforeValidator(lambda v: v), Field(max_length=5)]),
+]
+
+
+@pytest.mark.parametrize(
+    ("label", "annotation"), _BAD_VALIDATORS, ids=[b[0] for b in _BAD_VALIDATORS]
+)
+def test_field_metadata_validators_refused(
+    test_renderer: Renderer, label: str, annotation: object
+) -> None:
+    data = _model(x=(annotation, ...))
+    with pytest.raises(RegistryError, match=r"before, plain or wrap validator"):
+        build_registry([_t(data=data, link_fields=())], test_renderer)
+
+
+@pytest.mark.parametrize("mode", ["plain", "wrap"])
+def test_decorator_validators_refused(test_renderer: Renderer, mode: str) -> None:
+    if mode == "plain":
+
+        @field_validator("name", mode="plain")
+        @classmethod
+        def check(cls, v: object) -> object:
+            return v
+    else:
+
+        @field_validator("name", mode="wrap")
+        @classmethod
+        def check(cls, v: object, handler: object) -> object:
+            return v
+
+    data = create_model(
+        "M",
+        __base__=MailData,
+        __validators__={"check": check},
+        name=(PlainText, Field(max_length=5)),
+    )
+    with pytest.raises(RegistryError, match=r"plain or wrap field validator"):
+        build_registry([_t(data=data, link_fields=())], test_renderer)

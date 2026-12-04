@@ -337,7 +337,7 @@ Never call it from browser code: the credential is server-side only.
 1. Pick the name `<PREFIX>_<EVENT>`; the prefix must belong to your app.
 2. In mail-service: data model + `register(...)` in `app/registry/<app>.py`, templates in
    `templates/<app>/`, golden test. PR (Medium unless it touches High paths).
-3. Check the render with `POST /v1/preview` on staging.
+3. Check the render with `POST /v1/preview` on staging. This waits for MAIL-006 (D4): until then staging refuses the caller stub, so preview only works in `local`/`test`.
 4. Release mail-service, then ship the caller change.
 
 ## 10. Plan

@@ -1,7 +1,8 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request, Response
-from pydantic import BaseModel, ConfigDict
+from fastapi.exceptions import RequestValidationError
+from pydantic import BaseModel, ConfigDict, ValidationError
 
 from app.api.caller import Caller, get_caller
 from app.api.schemas import Locale, MailDataIn, TypeName
@@ -29,6 +30,13 @@ class PreviewResponse(BaseModel):
 
 @router.post(
     "/preview",
+    # The body is parsed by hand after authentication, so FastAPI cannot derive the schema.
+    openapi_extra={
+        "requestBody": {
+            "required": True,
+            "content": {"application/json": {"schema": PreviewRequest.model_json_schema()}},
+        }
+    },
     responses={
         401: {"model": ErrorEnvelope},
         403: {"model": ErrorEnvelope},
@@ -37,11 +45,23 @@ class PreviewResponse(BaseModel):
 )
 async def preview(
     request: Request,
-    body: PreviewRequest,
     response: Response,
     caller: Annotated[Caller, Depends(get_caller)],
 ) -> PreviewResponse:
-    """Render a mail without sending it. `caller_app` comes from the dependency only (R2)."""
+    """Render a mail without sending it. `caller_app` comes from the dependency only (R2).
+
+    Authentication runs before the body is read or parsed (AC4).
+    """
+    try:
+        body = PreviewRequest.model_validate_json(await request.body())
+    except ValidationError as exc:
+        # Same envelope as FastAPI's own body errors; the handler keeps type/loc/msg only (R1).
+        raise RequestValidationError(
+            [
+                {**e, "loc": ("body", *e["loc"])}
+                for e in exc.errors(include_input=False, include_context=False, include_url=False)
+            ]
+        ) from None
     settings: Settings = request.app.state.settings
     registry: Registry = request.app.state.registry
     rendered = compose(

@@ -12,10 +12,18 @@ from typing import Any, Literal
 import annotated_types
 from jinja2 import Template, TemplateSyntaxError
 from jinja2.exceptions import TemplateNotFound
-from pydantic import AwareDatetime, BaseModel, ConfigDict, HttpUrl
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    HttpUrl,
+    PlainValidator,
+    WrapValidator,
+)
 
 from app.mail.apps import APP_PREFIXES
-from app.mail.text import is_plain_text
+from app.mail.text import is_own_validator, is_plain_text
 from app.mail.types import Priority
 from app.render.env import Renderer
 
@@ -60,12 +68,24 @@ def _unwrap(annotation: Any) -> tuple[Any, bool]:
     return annotation, False
 
 
+MAX_PLAIN_TEXT_LENGTH = 2000
 _SCALARS: tuple[Any, ...] = (int, bool, Decimal, date, AwareDatetime)  # identity, not subclass
 
 
 def _leaf_paths(model: type[MailData], prefix: str, name: str, seen: frozenset[Any]) -> set[str]:
     """Default-deny walk of a data model: returns the HttpUrl paths, raises on any other leaf."""
     seen = seen | {model}
+    where = prefix.rstrip(".") or "<root>"
+    config = model.model_config
+    if config.get("extra") != "forbid" or config.get("hide_input_in_errors") is not True:
+        raise RegistryError(
+            f"{name}: data model {where} must keep extra='forbid' and hide_input_in_errors=True"
+        )
+    if any(
+        d.info.mode in ("plain", "wrap")
+        for d in model.__pydantic_decorators__.field_validators.values()
+    ):
+        raise RegistryError(f"{name}: data model {where} has a plain or wrap field validator")
     found: set[str] = set()
     for field_name, info in model.model_fields.items():
         path = f"{prefix}{field_name}"
@@ -74,11 +94,22 @@ def _leaf_paths(model: type[MailData], prefix: str, name: str, seen: frozenset[A
         if typing.get_origin(inner) is typing.Annotated:
             inner, *extra = typing.get_args(inner)
             metadata += extra
+        if any(
+            isinstance(m, BeforeValidator | PlainValidator | WrapValidator)
+            and not is_own_validator(m)
+            for m in metadata
+        ):
+            raise RegistryError(f"{name}: field {path} has a before, plain or wrap validator")
         if inner is HttpUrl:
             found.add(path)
         elif inner is str and is_plain_text(metadata):
-            if not any(isinstance(m, annotated_types.MaxLen) for m in metadata):
+            limits = [m.max_length for m in metadata if isinstance(m, annotated_types.MaxLen)]
+            if not limits:
                 raise RegistryError(f"{name}: PlainText field {path} needs max_length")
+            if not all(1 <= n <= MAX_PLAIN_TEXT_LENGTH for n in limits):
+                raise RegistryError(
+                    f"{name}: PlainText field {path} max_length must be 1..{MAX_PLAIN_TEXT_LENGTH}"
+                )
         elif isinstance(inner, type) and issubclass(inner, MailData):
             if inner in seen:
                 raise RegistryError(f"{name}: recursive data models are not supported ({path})")

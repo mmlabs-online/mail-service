@@ -40,7 +40,7 @@ None.
 - `_leaf_paths` raises the recursion error at the field that enters the cycle (path given) instead of at the top of the call. Same message.
 - Commit trailers use the model name from the session attribution reminder (Claude Sonnet 5.5), not the "Claude Opus 5.5" in the task text, because that is the model that wrote them.
 - Commit 3 also carries impl-log.md and the ticket state (no separate records commit).
-- `max_length` is enforced by pydantic before NFKC runs (strip happens first, NFKC after); a rare NFKC expansion (for example a compatibility ligature) can exceed `max_length` by a few characters. Not fixed: no type in v1 is affected.
+- (Corrected in Attempt 2.) `max_length` was enforced before NFKC, so expansion could exceed it by up to about 18x (`"ﷺ"` becomes 18 characters), not "a few characters". Fixed in Attempt 2.
 
 ### Follow-ups (noticed, not done)
 - `docker build .` still to be run where Docker is available.
@@ -50,3 +50,32 @@ None.
 ### Scope self-check
 - Could the diff be smaller? No: each file is in the plan's list; `app/main.py` is two lines.
 - Diff size: app +260 / -16, tests +519 / -16 (before commit 3).
+
+
+## Attempt 2 — 2026-12-04
+
+Rework of the review and appsec items of Attempt 1 (HEAD 34a5c50).
+
+### Files touched
+- `app/mail/text.py`: NFKC as a first `BeforeValidator` (length check sees the normalised value); explicit Default_Ignorable_Code_Point reject; regex probe drops Mn/Me and maps `。` (stored value unchanged); `_SCHEMES` + `skype|callto|intent|wss?|sip|im|xmpp`; `is_own_validator` helper. Required by items 1, 4, 6c.
+- `app/registry/model.py`: walker refuses any visited model without `extra="forbid"` + `hide_input_in_errors=True`, fields with Before/Plain/Wrap validators (other than PlainText's own), models with plain/wrap field validators, `PlainText` `max_length` outside 1..2000. Required by items 2, 6a, 6b.
+- `app/modules/preview/router.py`: no body parameter; `get_caller` first, then `model_validate_json`; `ValidationError` re-raised as `RequestValidationError` so the existing handler builds the `validation_error` envelope (type/loc/msg only; `app/core/errors.py` untouched); body schema kept via `openapi_extra`. Required by item 3.
+- `docs/spec-v1.md`: preview-on-staging step waits for MAIL-006 (D4). Item 7.
+- `work/tickets/MAIL-002b/impl-log.md`: this section and the corrected deviation note (item 4).
+
+### Tests added / changed
+- `tests/test_plain_text.py`: 5 ignorable/combining rejects, 7 scheme rejects, decomposed Vietnamese accepted, `test_plain_text_max_length_after_nfkc`.
+- `tests/test_registry.py`: top-level and nested `extra="allow"` / `hide_input_in_errors=False`, max_length bounds (0, 2001, 1e9 refused; 1, 2000 accepted), metadata validators refused (4), `field_validator` plain/wrap refused (2). Item 6d: the `EmailStr` row is dropped (needs `email-validator`, not installed; the comment in `_REFUSED` says so) and replaced by a bare `Annotated[str, Field(max_length=5)]` row.
+- `tests/test_caller.py`: malformed JSON without header is 401 in `test` and `staging`.
+- `tests/test_preview_api.py`: malformed JSON with header is 422 `validation_error`, only type/loc/msg, sentinel absent; request body present in OpenAPI.
+- `tests/test_types_api.py`: deepcopy test calls the handler and mutates the nested returned schema. Verified in a throwaway `git archive` copy: with `copy.deepcopy` removed it fails (1 failed, 3 passed).
+
+### Checks
+- `make check` exit 0: ruff check and format clean, mypy clean, `328 passed`.
+- `docker build .` not run (no Docker daemon).
+
+### Out-of-plan files
+None beyond the review items (`docs/spec-v1.md` and the router/registry were already in scope of the ticket).
+
+### Scope self-check
+Only the listed items; `work/backlog.md` and `app/core/errors.py` untouched.

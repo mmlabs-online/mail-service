@@ -60,6 +60,16 @@ async def test_unauthenticated_bad_body_is_401_not_422(example_registry: Registr
     assert r.json() == UNAUTHORIZED
 
 
+@pytest.mark.parametrize("env", ["test", "staging"])
+async def test_unauthenticated_malformed_json_is_401(example_registry: Registry, env: str) -> None:
+    async with client_for(env, example_registry) as c:
+        r = await c.post(
+            "/v1/preview", content=b"{not json", headers={"Content-Type": "application/json"}
+        )
+    assert r.status_code == 401
+    assert r.json() == UNAUTHORIZED
+
+
 async def test_stub_header_not_in_openapi(example_registry: Registry) -> None:
     async with client_for("test", example_registry) as c:
         r = await c.get("/openapi.json")

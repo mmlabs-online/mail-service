@@ -17,6 +17,7 @@ class _Opt(BaseModel):
 ACCEPTED = [
     "Nguyễn Thị Ánh",
     "Đặng Nguyễn Thị Ánh",
+    "Nguye\u0302\u0303n Thi\u0323 A\u0301nh",  # decomposed Vietnamese
     "v1.2",
     "9.00",
     "3.5",
@@ -58,6 +59,18 @@ REJECTED = [
     "meet.google.com/abc",
     "ví-dụ.vn",
     "xn--80ak6aa92e.com",
+    "evil\u034f.com",  # CGJ
+    "evil\ufe0f.com",  # VS16
+    "evil\u180b.com",  # Mongolian free variation selector
+    "evil.c\ufe0fom",
+    "evil.c\u0336om",  # combining long stroke overlay
+    "skype:someone",
+    "callto:123",
+    "intent://x",
+    "ws:x",
+    "wss:x",
+    "sip:x",
+    "xmpp:x",
 ]
 
 
@@ -93,3 +106,12 @@ def test_plain_text_schema_marker() -> None:
     optional = _Opt.model_json_schema()["properties"]["v"]["anyOf"][0]
     assert optional["maxLength"] == 5
     assert optional["x-plain-text"] is True
+
+
+def test_plain_text_max_length_after_nfkc() -> None:
+    class _Five(BaseModel):
+        v: PlainText = Field(max_length=5)
+
+    with pytest.raises(ValidationError) as exc:
+        _Five(v="\ufdfa" * 5)  # NFKC expands each to 18 characters
+    assert [e["type"] for e in exc.value.errors()] == ["string_too_long"]
