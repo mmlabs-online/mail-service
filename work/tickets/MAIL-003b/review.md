@@ -59,3 +59,110 @@ None from this reviewer. `appsec-engineer` (`security-review.md`) is run by the 
 ### Follow-ups (out of scope)
 - `app/render/message.py:10` docstring ("the transport sets Message-ID/Date") is now inaccurate. Per the plan, it goes to the MAIL-004 plan input.
 - `uv run mypy app tests` shows 16 pre-existing errors in older test files (`make check` types `app` only). This was noted in impl-log. It should become a `debt` issue if one is not already open.
+
+## Attempt 2 — 2026-12-04
+Verdict: REWORK
+
+Scope: `git diff 69dcd96..HEAD` (HEAD 8f95461). The rework covers the appsec 🟡 and the 💭 items from `security-review.md` Attempt 1.
+
+### Checks (run by reviewer)
+- `make check`: exit 0. `All checks passed!`, `71 files already formatted`, `Success: no issues found in 26 source files`, `269 passed`. This matches impl-log.
+- `uv run pytest tests/test_delivery_dispatcher.py -q` x5: `49 passed` each time (2.55–3.28 s). No flakiness.
+- CI on 8f95461 (PR #15): `check` success, `docker` success, `tier` success.
+- Mutation check, run in a throwaway `git archive HEAD` copy, never in the worktree. Baseline in the copy: 62 passed.
+
+  | Mutation | Result |
+  |---|---|
+  | M1: remove `add_done_callback` (`dispatcher.py:125`) | **killed**. `test_dead_worker_is_not_silent` and `test_dead_worker_without_mail_logs_dispatcher_stopped` fail, and asyncio logs `Task exception was never retrieved`. |
+  | M2: `submit` checks only `self._closing` (`dispatcher.py:81`) | **survived**, 49 passed. See Issue 1. |
+  | M3: `aclose` uses `suppress(CancelledError)` + `await worker` instead of `gather` (`dispatcher.py:170`) | **survived**, 49 passed. See Issue 2. |
+
+### Acceptance criteria (Attempt 2 rework items)
+- [x] Dead worker is visible. Evidence:
+  - The callback is at `dispatcher.py:127-145`. It retrieves the exception, logs the type only, sets `_closing`, marks the in-flight mail `failed` and releases the task.
+  - Tests at `test_delivery_dispatcher.py:567,588`: one line, no sentinel after `gc.collect()`, `exc_info is None`, `DispatcherClosed` on the next submit, and the weakref is released.
+  - M1 is killed.
+- [ ] `submit` refuses once the worker is done (`dispatcher.py:81`): the code is correct but no test pins it. FAILED, see Issue 1.
+- [x] Post-failure bookkeeping cannot end the loop (`dispatcher.py:213`). The code is correct; no dedicated test (nit below).
+- [x] `submit` serialisation error maps to `ValueError("message not serialisable")` with no `__context__` (`dispatcher.py:84-91`). Evidence: `test_submit_unserialisable_maps_to_value_error` (`:611`) checks `__context__ is None`, no sentinel and no status record.
+- [x] msgid domain uses `parseaddr` plus a strict hostname regex (`ids.py:7,21-23`). Evidence: `test_delivery_ids.py:26-28`, which covers the display-name form, `a@localhost` and a backslash.
+- [ ] `aclose` propagates caller cancellation and still drops (`dispatcher.py:156-173`): the code is correct, but the test does not cover the `gather` change. FAILED, see Issue 2.
+- [x] Memory docstring (`dispatcher.py:3-6`) now states the serialised and resident worst case.
+
+### Issues
+#### Issue 1 — 🟡 should-fix — test gap (dead-worker check in `submit`)
+- **Where**: `app/delivery/dispatcher.py:81`; `tests/test_delivery_dispatcher.py:567-607`.
+- **Expected**: a test fails when the `self._worker.done()` check is removed from `submit`.
+- **Actual**: M2 survives. Both dead-worker tests call `_spin()` before `submit`, and by then the done-callback has already set `_closing = True`. So the check is never what refuses the mail. The check matters when the callback returns early, which happens on a stray cancellation of the worker (`dispatcher.py:129`, `task.cancelled()` → return without `_closing`).
+- **Fix instruction**: add a test like the one below. It passes on HEAD and fails under M2; verified in the scratch copy.
+  ```python
+  async def test_submit_refuses_after_stray_worker_cancel(h: Harness) -> None:
+      d = h.make()
+      d.start()
+      await _spin()
+      assert d._worker is not None
+      d._worker.cancel()
+      await _spin()
+      with pytest.raises(DispatcherClosed):
+          d.submit(_mail("x"))
+  ```
+
+#### Issue 2 — 🟡 should-fix — test gap (`aclose` cancellation while awaiting the worker)
+- **Where**: `app/delivery/dispatcher.py:170`; `tests/test_delivery_dispatcher.py:625-640`.
+- **Expected**: a test fails when `gather(worker, return_exceptions=True)` is replaced by `suppress(CancelledError)` + `await worker`. That was the original 💭 finding.
+- **Actual**: M3 survives. `test_aclose_propagates_cancellation_and_still_drops` cancels the closer while it is in `wait_for(queue.join())` (`timeout=10`). That covers the try/finally drop step, but not the cancel that arrives while `aclose` awaits the worker.
+- **Fix instruction**: add a test where the worker is slow to stop after `cancel()`, and the closer is cancelled during that wait. The one below passes on HEAD and fails under M3; verified in the scratch copy.
+  ```python
+  class _SlowCancel:
+      def __init__(self) -> None:
+          self.release = asyncio.Event()
+
+      async def send(self, mail: OutboundMail) -> None:
+          try:
+              await asyncio.Event().wait()
+          except asyncio.CancelledError:
+              await self.release.wait()
+              raise
+
+  async def test_aclose_propagates_cancel_while_awaiting_worker(h: Harness) -> None:
+      t = _SlowCancel()
+      d = h.make(t)
+      d.submit(_mail("a"))
+      d.submit(_mail("b"))
+      d.start()
+      await _spin()
+      closer = asyncio.create_task(d.aclose(timeout=0))
+      await _spin(20)
+      assert not closer.done()
+      closer.cancel()
+      await _spin(20)
+      t.release.set()
+      with pytest.raises(asyncio.CancelledError):
+          await closer
+      assert (h.status("a"), h.status("b")) == ("dropped", "dropped")
+  ```
+
+### Scope
+- Changed files: `app/delivery/{dispatcher,ids}.py`, `tests/test_delivery_{dispatcher,ids}.py`, `work/tickets/MAIL-003b/{impl-log,ticket}.md`.
+- Every change implements an appsec finding that the orchestrator folded in. No new High path outside the plan. Out-of-plan files: none.
+
+### Rules (CLAUDE.md)
+No violations found.
+- R1 still holds:
+  - No `exc_info`, `stack_info`, `str(exc)` or `repr(exc)` anywhere in `app/delivery/`.
+  - The callback logs `type(exc).__qualname__` only, then runs `del exc` (`dispatcher.py:133-135`).
+  - The in-flight reference is an `(id, type, app)` tuple, never the mail.
+  - `ValueError("message not serialisable")` is raised outside the handler.
+  - The sentinel, log-key, weakref and dead-worker tests pass (`-k` subset: 19 passed). `test_sentinel_never_leaks` and `test_log_keys_whitelist` pass.
+
+### Blockers from review agents
+None from this reviewer. `appsec-engineer` is run by the orchestrator; copy any 🔴 here.
+
+### Nits (do not block)
+- 💭 `dispatcher.py:129`: on a stray cancellation of the worker, the callback returns silently. Nothing is logged, `_closing` is not set (only the `submit` check protects), and the in-flight mail stays `queued`: `_in_flight` is still set, but the later `aclose` skips the drop for a done worker (`in_flight_id` is read only when `not worker.done()`). Consider treating "cancelled while `not self._closing`" like a death: log `dispatcher_stopped exc_type=CancelledError` and fail or drop the in-flight id.
+- 💭 `dispatcher.py:213`: the `suppress(Exception)` around bookkeeping has no test. A mutation that removes it would survive.
+- 💭 `dispatcher_stopped` is a new event name outside spec §7.4. The choice is recorded in impl-log, as appsec allowed. `test_log_keys_whitelist` asserts `line.startswith("mail_")` only for its own scenario, so this event is not covered by the allowlist test. Its fields (`exc_type` only) are within D7.
+- 💭 `test_delivery_ids.py:27`: `a@localhost` → `localhost` passes whether or not the regex rejects single-label hosts, so the case does not show the rejection. `a@intranet` would.
+
+### Follow-ups (out of scope)
+- Unchanged from Attempt 1 and `security-review.md` Attempt 1 (MAIL-003c lifespan/handler, MAIL-004 limits and mapping, deployment R8).
