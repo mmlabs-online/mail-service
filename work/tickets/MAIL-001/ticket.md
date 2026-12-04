@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| State | REVIEW |
+| State | REWORK |
 | Priority | P1 |
 | Size | M |
 | Areas | architecture, api, security |
@@ -12,7 +12,7 @@
 | Attempts | 0 |
 | Created | 2026-12-04 |
 | Claimed by | claude@2026-12-04T13:05:33Z |
-| PR | — |
+| PR | https://github.com/mmlabs-online/mail-service/pull/2 (draft) |
 
 ## Goal
 Stand up the service skeleton with the org-admin-api stack and tooling, so every later ticket has config, errors, checks and a buildable image.
