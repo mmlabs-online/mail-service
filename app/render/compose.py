@@ -1,0 +1,54 @@
+"""validate -> link check -> render: the pipeline enqueue (MAIL-004) and preview call."""
+
+from collections.abc import Mapping, Sequence
+from typing import Any
+
+from pydantic import ValidationError
+
+from app.core.errors import (
+    InvalidDataError,
+    LinkNotAllowedError,
+    TypeNotAllowedError,
+    UnknownTypeError,
+)
+from app.mail.types import RenderedMail
+from app.registry.model import Registry
+from app.render.links import check_links
+
+
+def compose(
+    registry: Registry,
+    *,
+    caller_app: str,
+    type_name: str,
+    data: Mapping[str, Any],
+    origins: Mapping[str, Sequence[str]],
+) -> RenderedMail:
+    mail_type = registry.get(type_name)
+    if mail_type is None:
+        raise UnknownTypeError
+    if mail_type.app != caller_app:
+        raise TypeNotAllowedError
+    try:
+        model = mail_type.data.model_validate(data)
+    except ValidationError as exc:
+        # Field paths and error types only: never `msg`, `input`, `ctx` or `url` (R1).
+        details = [
+            {"field": ".".join(["data", *map(str, e["loc"])]), "reason": e["type"]}
+            for e in exc.errors(include_url=False, include_input=False, include_context=False)
+        ]
+        raise InvalidDataError(details) from None
+    bad = check_links(model, mail_type.link_fields, origins.get(mail_type.app, ()))
+    if bad:
+        raise LinkNotAllowedError([{"field": f, "reason": "origin_not_allowed"} for f in bad])
+    subject, html, text = registry.renderer.render(
+        mail_type, registry.subject_template(type_name), model
+    )
+    return RenderedMail(
+        type=mail_type.name,
+        app=mail_type.app,
+        priority=mail_type.priority,
+        subject=subject,
+        html=html,
+        text=text,
+    )

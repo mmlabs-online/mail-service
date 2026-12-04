@@ -1,0 +1,5 @@
+<p>Xin chào {{ recipient_name }},</p>
+<p>{{ note }}</p>
+{% if org_name %}<p>Tổ chức: {{ org_name }}</p>{% endif %}
+<p>Bắt đầu: {{ starts_at.isoformat() }}</p>
+<p><a href="{{ link }}">Mở liên kết</a></p>

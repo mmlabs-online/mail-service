@@ -1,3 +1,5 @@
+import json
+
 import pytest
 from pydantic import ValidationError
 
@@ -179,6 +181,50 @@ def test_transport_configured(
     for k, v in env.items():
         monkeypatch.setenv(k, v)
     assert Settings().transport_configured is expected
+
+
+def test_app_origins_parsed(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("MAIL_APP_ORIGINS", '{"calechip": ["https://calechip.mmlabs.online"]}')
+    assert Settings().mail_app_origins == {"calechip": ["https://calechip.mmlabs.online"]}
+
+
+def test_app_origins_unknown_app_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("MAIL_APP_ORIGINS", '{"nope": ["https://a.example.com"]}')
+    with pytest.raises(ValueError, match="MAIL_APP_ORIGINS"):
+        Settings()
+
+
+@pytest.mark.parametrize(
+    "origin",
+    [
+        "https://a.example.com/path",
+        "https://a.example.com/",
+        "https://a.example.com?x=1",
+        "https://u:p@a.example.com",
+        "https:///nohost",
+        "a.example.com",
+    ],
+)
+def test_app_origins_bad_origin_rejected(monkeypatch: pytest.MonkeyPatch, origin: str) -> None:
+    monkeypatch.setenv("MAIL_APP_ORIGINS", json.dumps({"simap": [origin]}))
+    with pytest.raises(ValueError, match="MAIL_APP_ORIGINS"):
+        Settings()
+
+
+def test_app_origins_http_only_local_test(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("MAIL_APP_ORIGINS", '{"simap": ["http://localhost:3000"]}')
+    assert Settings().mail_app_origins == {"simap": ["http://localhost:3000"]}
+    monkeypatch.setenv("APP_ENV", "staging")
+    with pytest.raises(ValueError, match="https"):
+        Settings()
+
+
+def test_app_origins_error_hides_values(monkeypatch: pytest.MonkeyPatch) -> None:
+    sentinel = "https://sentinel-origin-1f2e.example.com/secret-path"
+    monkeypatch.setenv("MAIL_APP_ORIGINS", json.dumps({"simap": [sentinel]}))
+    with pytest.raises(ValueError, match="MAIL_APP_ORIGINS") as exc:
+        Settings()
+    assert "sentinel-origin-1f2e" not in str(exc.value)
 
 
 @pytest.mark.parametrize("app_env", ["local", "test"])

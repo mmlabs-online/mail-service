@@ -79,6 +79,34 @@ class ServiceUnavailableError(AppError):
     code = "service_unavailable"
 
 
+class UnknownTypeError(UnprocessableError):
+    code = "unknown_type"
+
+    def __init__(self) -> None:
+        super().__init__("Unknown mail type")
+
+
+class InvalidDataError(UnprocessableError):
+    code = "invalid_data"
+
+    def __init__(self, details: list[dict[str, str]]) -> None:
+        super().__init__("Invalid data", details=details)
+
+
+class LinkNotAllowedError(UnprocessableError):
+    code = "link_not_allowed"
+
+    def __init__(self, details: list[dict[str, str]]) -> None:
+        super().__init__("Link not allowed", details=details)
+
+
+class TypeNotAllowedError(PermissionDeniedError):
+    code = "type_not_allowed"
+
+    def __init__(self) -> None:
+        super().__init__("Type not allowed for this app")
+
+
 class ErrorBody(BaseModel):
     """The error object of every non-2xx JSON response."""
 
@@ -86,13 +114,15 @@ class ErrorBody(BaseModel):
         description=(
             "Machine-readable code, e.g. validation_error, unprocessable, not_found,"
             " method_not_allowed, conflict, unauthorized, permission_denied, rate_limited,"
-            " service_unavailable, internal_error."
+            " service_unavailable, internal_error, unknown_type, invalid_data, link_not_allowed,"
+            " type_not_allowed."
         )
     )
     message: str
     details: Any = Field(
         description=(
-            "Always present. A list for validation_error and unprocessable, an object for"
+            "Always present. A list for validation_error, unprocessable, invalid_data and"
+            " link_not_allowed, an object for"
             " rate_limited, otherwise null."
         )
     )

@@ -6,6 +6,9 @@ from typing import Literal, Self
 from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from app.mail.apps import APP_KEYS
+from app.render.links import parse_origin
+
 MAILPIT_LOCAL_HOSTS = frozenset(
     {"localhost", "127.0.0.1", "::1", "mailpit", "host.docker.internal"}
 )
@@ -37,6 +40,9 @@ class Settings(BaseSettings):
 
     org_admin_api_url: str | None = None
     org_admin_credential: SecretStr | None = None
+
+    # App key -> allowed link origins (JSON in the env); MAIL-006 replaces this source.
+    mail_app_origins: dict[str, list[str]] = Field(default_factory=dict)
 
     alert_zalo_bot_token: SecretStr | None = None
     alert_zalo_chat_id: str | None = None
@@ -72,6 +78,20 @@ class Settings(BaseSettings):
         missing = [name for name, value in required if not value]
         if missing:
             raise ValueError(f"{', '.join(missing)} must be set in production")
+        return self
+
+    @model_validator(mode="after")
+    def _origins_gate(self) -> Self:
+        """Messages name the key only, never a value (R1, R6)."""
+        for app_key, origins in self.mail_app_origins.items():
+            if app_key not in APP_KEYS:
+                raise ValueError("MAIL_APP_ORIGINS has a key that is not a known app")
+            for origin in origins:
+                parsed = parse_origin(origin)
+                if parsed is None:
+                    raise ValueError("MAIL_APP_ORIGINS must hold origins as scheme://host[:port]")
+                if parsed[0] == "http" and self.app_env not in ("local", "test"):
+                    raise ValueError("MAIL_APP_ORIGINS must use https outside local and test")
         return self
 
     @model_validator(mode="after")
