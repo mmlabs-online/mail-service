@@ -1,6 +1,6 @@
 # mail-service — analysis, plan and usage (v1 draft)
 
-Status: **draft v1 for Ming's review** (2026-12-04). Nothing is built yet. Sending mail is a
+Status: **v1, decisions closed** (2026-12-04; open questions answered with their defaults). Nothing is built yet. Sending mail is a
 High-tier area, so this plan needs Ming's approval before code starts.
 
 ## 0. Decisions (Ming, 2026-12-04)
@@ -17,6 +17,9 @@ High-tier area, so this plan needs Ming's approval before code starts.
 | M8 | Queue **in memory, as org-admin-api does today**: nothing is persisted; a restart loses queued mail. |
 | M9 | `SIMAP_DEVICE_ASSIGN` goes to **the member the device is assigned to**. |
 | M10 | First consumers: identity mail (org-admin-api) and calechip event mail, then simap. |
+| M11 | **No database in v1** (confirmed): mail-service creates no DB; queue, idempotency keys and status live in memory. No other app's DB changes. |
+| M12 | Quota/auth alert goes to **Ming only**, as a **Zalo message** from a bot token held only in mail-service's deploy env; apps read `GET /v1/status`. |
+| M13 | Defaults accepted for the rest: public `mail.mmlabs.online` with key auth; templates keep their current language (English), `locale` reserved; migration order calechip → simap → org-admin-api (last, behind a flag); one `to` per request; `SIMAP_DEVICE_ASSIGN` fields as drafted in §5, one type for now. |
 
 Consequence of M7 + M8: **v1 has no database.** Idempotency keys and message status are kept in
 memory too (§7). This removes migrations, retention jobs and the at-rest token problem.
@@ -223,8 +226,8 @@ logic. Not worth it at this volume.
 
 ### 7.3 Admin alert on quota or auth failure (M7)
 - One alert per pause (not per mail), again when sending resumes.
-- Channel: **open question Q1** (mail cannot be used: the quota is the problem). Default: a
-  Zalo message to Ming through a bot token held only by mail-service's deploy environment.
+- Channel (M12): a Zalo message to Ming through a bot token held only by mail-service's deploy
+  environment (mail cannot be used: the quota is the problem).
 - Always also: `GET /v1/status`, `/health/ready` degraded, and a `mail_paused reason=quota` log line.
 
 ### 7.4 Logs
@@ -243,7 +246,7 @@ Config keys (names only; values only in the deploy environment, set by Ming, nev
 `agent.env`): `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD` (**a new App Password of
 the org-admin-api Gmail account, just for mail-service**, revocable on its own), `MAIL_FROM`,
 `ORG_ADMIN_API_URL`, `ORG_ADMIN_CREDENTIAL`, `MAIL_TRANSPORT`, `MAIL_RECIPIENT_ALLOWLIST`,
-`ALERT_*` (per Q1).
+`ALERT_ZALO_BOT_TOKEN`, `ALERT_ZALO_CHAT_ID` (M12).
 
 Callers get: `MAIL_SERVICE_URL`, `MAIL_SERVICE_CREDENTIAL`.
 
@@ -371,16 +374,6 @@ Later ideas: notification preferences and unsubscribe for non-essential types; d
 of many single mails; `send_at` for reminders; reading bounces over IMAP; a Zalo transport so the
 same types can go to Zalo.
 
-## 12. Open questions (defaults apply if unanswered)
+## 12. Open questions
 
-1. **Admin alert channel** when Gmail quota is used up (mail itself cannot carry it). *Default:*
-   Zalo message to Ming via a bot token in mail-service's deploy env; plus `/v1/status` for apps.
-2. **Who is "admin"** for the alert: only Ming, or also each app's admins (via `/v1/status` in
-   their UI)? *Default:* Ming only in v1.
-3. **`SIMAP_DEVICE_ASSIGN` fields** (draft in §5) and whether unassign/return mails are needed.
-   *Default:* the draft; one type for now.
-4. **Public hostname** `mail.mmlabs.online`. *Default:* yes, public with key auth (calechip is on
-   hosted Supabase).
-5. **Language.** *Default:* keep each template's current language (English); `locale` reserved.
-6. **Migration order.** *Default:* calechip → simap → org-admin-api (last, behind a flag).
-7. **Recipients.** *Default:* exactly one `to` per request in v1.
+None. All answered on 2026-12-04 (M11–M13).
