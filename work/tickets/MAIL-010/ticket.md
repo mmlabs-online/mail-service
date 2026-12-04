@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| State | PLANNING |
+| State | IN_PROGRESS |
 | Priority | P2 |
 | Size | S |
 | Areas | security |
@@ -11,7 +11,7 @@
 | Needs Ming | — |
 | Attempts | 0 |
 | Created | 2026-12-04 |
-| Claimed by | claude@2026-12-04T13:17:11Z |
+| Claimed by | claude@2026-12-04T14:19:55Z |
 | PR | — |
 
 ## Goal
@@ -45,6 +45,7 @@ MAIL-001 `security-review.md` 🟡 #2 and #3 and its follow-ups; CLAUDE.md risk 
 - Manual: CI green on the PR; `docker inspect` user
 
 ## Notes / answers from Ming
+Plan approved (2026-12-04, batch 2026-12-04-1). Q11 adds to this ticket: raise the Python floor to `requires-python = ">=3.12.5"` in `pyproject.toml` (CVE-2024-6923) and pick a Python base image tag ≥ 3.12.5. Q13–Q16 defaults: uv 0.5.31 (stop and ask if the lock re-resolves); current action majors; kit `risk-tier.yml` pin is a spaceM debt issue; Dependabot PRs accepted as High.
 Created by default (MAIL-001 report question, unanswered 2026-12-04): pinning gets its own ticket; gmail-in-local gate moved into MAIL-003.
 
 ## Handoff
