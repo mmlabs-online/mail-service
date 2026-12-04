@@ -25,6 +25,7 @@ def test_new_message_id_format() -> None:
         ("a@<x>.test", "localhost"),
         ("mmlabs <noreply@x.com>", "x.com"),
         ("a@localhost", "localhost"),
+        ("a@intranet", "localhost"),
         ("a@x\\y.com", "localhost"),
     ],
 )

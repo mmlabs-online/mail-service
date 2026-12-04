@@ -65,3 +65,32 @@ None new.
 ### Checks (actual output summary)
 - `make check`: `All checks passed!`, `71 files already formatted`, `Success: no issues found in 26 source files`, `269 passed`
 - `pytest tests/test_delivery_dispatcher.py -q` x3: `49 passed` each time
+
+## Attempt 3 — 2026-12-04
+Rework for review.md Attempt 2 (two untested fixes). Tests only; no production code changed.
+
+### Files touched
+| File | Required because |
+|---|---|
+| `tests/test_delivery_dispatcher.py` | Issue 1 and Issue 2 tests; `dispatcher_stopped` keys checked against the allowlist |
+| `tests/test_delivery_ids.py` | `a@intranet` single-label host case |
+
+### Tests added
+- `test_submit_refuses_after_stray_worker_cancel` (Issue 1, pins the dead-worker check in `submit`)
+- `test_aclose_propagates_cancel_while_awaiting_worker` (Issue 2, pins `gather` in `aclose`)
+- `test_dead_worker_without_mail_logs_dispatcher_stopped`: added the `ALLOWED_KEYS` assertion
+- ids: `a@intranet` -> `localhost`
+
+### Mutation results (throwaway `git archive` copy, worktree untouched)
+- M2 (`submit` checks only `_closing`): `test_submit_refuses_after_stray_worker_cancel` fails (1 failed, 50 passed). Killed.
+- M3 (`gather` replaced by `suppress(CancelledError)` + `await worker`): `test_aclose_propagates_cancel_while_awaiting_worker` fails (1 failed, 50 passed). Killed.
+
+### Out-of-plan files
+None.
+
+### Follow-ups
+- Not implemented: logging a `dispatcher_stopped`-style event when the worker is cancelled by something other than `aclose` (`_on_worker_done`, `task.cancelled()` branch). Setting `_closing` there would make the `submit` dead-worker check unreachable and un-pinnable (Issue 1's test would no longer kill M2), so the two need a joint decision. Left for a later ticket.
+
+### Checks
+- `make check`: exit 0, `272 passed`
+- `pytest tests/test_delivery_dispatcher.py -q` x3: `51 passed` each time

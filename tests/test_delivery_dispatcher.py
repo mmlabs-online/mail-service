@@ -598,9 +598,21 @@ async def test_dead_worker_without_mail_logs_dispatcher_stopped(
     await _spin()
     gc.collect()
     assert _lines(caplog, "dispatcher_stopped") == ["dispatcher_stopped exc_type=_Fatal"]
+    assert set(KEY_RE.findall("dispatcher_stopped exc_type=_Fatal")) <= ALLOWED_KEYS
     assert SENTINEL not in caplog.text
     with pytest.raises(DispatcherClosed):
         d.submit(_mail())
+
+
+async def test_submit_refuses_after_stray_worker_cancel(h: Harness) -> None:
+    d = h.make()
+    d.start()
+    await _spin()
+    assert d._worker is not None
+    d._worker.cancel()
+    await _spin()
+    with pytest.raises(DispatcherClosed):
+        d.submit(_mail("x"))
 
 
 class _BadMessage(EmailMessage):
@@ -637,4 +649,34 @@ async def test_aclose_propagates_cancellation_and_still_drops(h: Harness) -> Non
         await closer
     await _spin()
     assert worker.done()
+    assert (h.status("a"), h.status("b")) == ("dropped", "dropped")
+
+
+class _SlowCancel:
+    def __init__(self) -> None:
+        self.release = asyncio.Event()
+
+    async def send(self, mail: OutboundMail) -> None:
+        try:
+            await asyncio.Event().wait()
+        except asyncio.CancelledError:
+            await self.release.wait()
+            raise
+
+
+async def test_aclose_propagates_cancel_while_awaiting_worker(h: Harness) -> None:
+    t = _SlowCancel()
+    d = h.make(t)  # type: ignore[arg-type]
+    d.submit(_mail("a"))
+    d.submit(_mail("b"))
+    d.start()
+    await _spin()
+    closer = asyncio.create_task(d.aclose(timeout=0))
+    await _spin(20)
+    assert not closer.done()
+    closer.cancel()
+    await _spin(20)
+    t.release.set()
+    with pytest.raises(asyncio.CancelledError):
+        await closer
     assert (h.status("a"), h.status("b")) == ("dropped", "dropped")
