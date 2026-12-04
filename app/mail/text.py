@@ -17,7 +17,7 @@ _REASON = "plain_text_link"
 _MESSAGE = (
     "Plain text only: links, e-mail addresses, domain names and control characters are not allowed"
 )
-_FORBIDDEN_CATEGORIES = frozenset({"Cc", "Cf", "Zl", "Zp"})
+_FORBIDDEN_CATEGORIES = frozenset({"Cc", "Cf", "Cn", "Zl", "Zp"})
 # Default_Ignorable_Code_Point characters outside Cf (they are Mn/Lo/Zs): IDNA maps them to nothing,
 # so `evil<U+FE0F>.com` would resolve as `evil.com`. The rest of the property is already Cf.
 _IGNORABLE_RANGES = (

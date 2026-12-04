@@ -162,7 +162,18 @@ async def test_preview_malformed_json_authenticated_is_422_no_input(
     assert r.json()["error"]["code"] == "validation_error"
     for item in r.json()["error"]["details"]:
         assert set(item) == {"type", "loc", "msg"}
+    assert r.json()["error"]["details"][0]["loc"] == ["body"]
     assert sentinel not in r.text
+
+
+async def test_preview_wrong_shape_loc_starts_with_body(example_registry: Registry) -> None:
+    async with _client(example_registry) as c:
+        r = await c.post("/v1/preview", json={**_body(), "evil": 1}, headers=SIMAP)
+    assert r.status_code == 422
+    details = r.json()["error"]["details"]
+    assert details
+    assert all(item["loc"][0] == "body" for item in details)
+    assert ["body", "evil"] in [item["loc"] for item in details]
 
 
 async def test_preview_request_body_in_openapi(example_registry: Registry) -> None:

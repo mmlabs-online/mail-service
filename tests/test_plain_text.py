@@ -71,6 +71,15 @@ REJECTED = [
     "wss:x",
     "sip:x",
     "xmpp:x",
+    # Default_Ignorable outside a domain: only the explicit range check catches these.
+    "a\u3164b",  # Hangul filler (Lo)
+    "a\u115fb",  # Hangul choseong filler (Lo)
+    "a\U000e0100b",  # variation selector supplement (Mn)
+    "a\ufe0fb",  # VS16 (Mn)
+    "a\u180bb",  # Mongolian free variation selector (Mn)
+    # Unassigned (Cn) code points, outside the explicit ranges.
+    "a\U000e0080b",
+    "a\u2065b",
 ]
 
 

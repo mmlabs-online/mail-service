@@ -79,3 +79,30 @@ None beyond the review items (`docs/spec-v1.md` and the router/registry were alr
 
 ### Scope self-check
 Only the listed items; `work/backlog.md` and `app/core/errors.py` untouched.
+
+## Attempt 3 — 2026-12-04
+
+Rework of review Attempt 2 Issues 1 and 2 plus the `Cn` nit (HEAD af21997).
+
+### Files touched
+- `app/mail/text.py`: `Cn` added to `_FORBIDDEN_CATEGORIES` (one word). Required by the nit.
+- `tests/test_plain_text.py`: REJECTED rows `aㅤb`, `aᅟb`, `a\U000e0100b`, `a️b`, `a᠋b` (only the explicit range check catches them) and `a\U000e0080b`, `a⁥b` (Cn). Required by Issue 1 and the nit.
+- `tests/test_preview_api.py`: malformed-JSON test asserts `loc == ["body"]`; new `test_preview_wrong_shape_loc_starts_with_body` (extra key, every loc starts with `body`, `["body","evil"]` present). Required by Issue 2.
+- `work/tickets/MAIL-002b/ticket.md`: State REVIEW.
+
+### Mutation checks (throwaway copy outside the worktree, venv python)
+- Range check removed (`or _is_ignorable(ch)` dropped): 5 failed (`a\U000e0100b`, `a️b`, `a᠋b`, and the two Lo fillers). Killed.
+- `Cn` removed: 2 failed (`a\U000e0080b`, `a⁥b`). Killed.
+- `body` prefix dropped from re-raised `loc`: 2 failed (malformed-JSON test, wrong-shape test). Killed.
+
+### Checks
+- `make check` exit 0: ruff and mypy clean, `336 passed`.
+
+### Out-of-plan files
+None.
+
+### Follow-ups
+- VS15/VS16 are refused everywhere (emoji such as `❤️` get `plain_text_link`). Left unchanged; a reversible decision issue could choose to strip them instead.
+
+### Scope self-check
+Only the three review items; behaviour otherwise unchanged. `work/backlog.md` untouched.
