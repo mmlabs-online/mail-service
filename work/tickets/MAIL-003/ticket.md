@@ -28,6 +28,7 @@ docs/spec-v1.md §7.1, §7.2, §7.4, §8; decisions M3, M8, M11; org-admin-api `
 - Clean shutdown drains ≤ 5 s, then logs `mail_dropped reason=shutdown count=N`
 - Staging `MAIL_RECIPIENT_ALLOWLIST`: others → `suppressed`, never sent
 - In-memory message status store (24 h, bounded) used by MAIL-004
+- Config gate: `MAIL_TRANSPORT=gmail` refused when `APP_ENV` is `local` or `test` (MAIL-001 security-review 🟡 #1; CLAUDE.md R5)
 
 ## Out of scope
 - Pause on quota/auth, `/v1/status`, Zalo alert (MAIL-005)
@@ -40,6 +41,7 @@ docs/spec-v1.md §7.1, §7.2, §7.4, §8; decisions M3, M8, M11; org-admin-api `
 - [ ] Shutdown with a non-empty queue returns within ~5 s and logs the dropped count
 - [ ] In staging mode a recipient outside the allowlist ends `suppressed` and the transport is never called
 - [ ] No test or CI run opens a real SMTP connection
+- [ ] `APP_ENV=local` or `test` with `MAIL_TRANSPORT=gmail` refuses to start, naming the key only
 
 ## Technical notes
 - Port, do not rewrite: keep org-admin-api's classification and its tests as a starting point

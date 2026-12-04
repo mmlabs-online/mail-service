@@ -18,3 +18,4 @@ This board is changed only on `main`; each ticket's `ticket.md` is the source of
 | MAIL-007 | Port the 7 calechip mail types with golden tests | BACKLOG | P2 | M | api, security | MAIL-002 | plan-approval | 0 | 2026-12-04 |
 | MAIL-008 | Port the 3 identity mail types from org-admin-api with golden tests | BACKLOG | P2 | S | api, security | MAIL-002 | plan-approval | 0 | 2026-12-04 |
 | MAIL-009 | SIMAP_DEVICE_ASSIGN mail type | BACKLOG | P2 | S | api | MAIL-002 | plan-approval | 0 | 2026-12-04 |
+| MAIL-010 | Pin CI actions by SHA and Docker base images by digest, Dependabot | BACKLOG | P2 | S | security | MAIL-001 | plan-approval | 0 | 2026-12-04 |
