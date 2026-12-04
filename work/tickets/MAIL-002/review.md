@@ -40,7 +40,7 @@ No violations found.
 **Implementer's open question: an extra key's name in `invalid_data` details.** Not a violation. Spec §6 (`docs/spec-v1.md:155-156`): "`details` never contains submitted values, only field paths". The plan's API contract defines `field = "data." + loc`, and for `extra_forbidden` the loc is the key itself. So the code follows spec and plan. The key's value never appears (sentinel test). The key name goes back only to the caller that sent it, and the 4xx path does not log details. Residual risks, all non-blocking: (a) the key length is unbounded until MAIL-004 adds the body-size cap (reviewer check: a 50-char key gives a 55-char `field`); (b) a caller could use an address as a key and get it echoed to itself, which is not a leak to another party; (c) any future code that logs `details` would carry caller text. Recommendation: keep the current behaviour (the caller needs the key name to fix its request). Under Follow-ups: MAIL-004 must not log `details`, and consider truncating `extra_forbidden` paths.
 
 ### Blockers from review agents
-Pending: `appsec-engineer` → `security-review.md` (triggered by `app/**`, `Dockerfile`, `.env.example`). The orchestrator copies any 🔴 here.
+None. `security-review.md` Attempt 1: no 🔴; 🟡 recipient validation fixed in attempts 2–3; 🟡 free-text URL deferred to spaceM#86 (blocks MAIL-007/008/009).
 
 ### Nits (do not block)
 - `app/registry/model.py:83-89`: `_resolve()` is dead code (never called). Remove it.
@@ -100,3 +100,36 @@ None from the review agents (appsec Attempt 1 has no 🔴). The appsec 🟡 that
 ### Follow-ups (out of scope)
 - `PlainText` for free-text fields: spaceM debt #86.
 - MAIL-004/006: `EmailStr` at the API edge. R10 allowlist compares `addr_spec.lower()`.
+
+## Attempt 3 — 2026-12-04
+Verdict: PASS
+
+Scope: only the fix for Attempt 2 Issue 1, plus a check that nothing regressed. Reviewed `git diff c4657b5..HEAD` at `99340e4`. It changes `app/render/message.py` (+1), `tests/test_message.py` (+5 cases) and `work/tickets/MAIL-002/impl-log.md`.
+
+### Checks (run by reviewer)
+- all: `make check` in the worktree exited 0. ruff `All checks passed!`, `59 files already formatted`, mypy `Success: no issues found in 19 source files`, pytest `126 passed in 1.21s`. This matches impl-log Attempt 3 (121 + 5).
+- build: I could not run `docker build .` in the sandbox. CI on PR #5 for HEAD `99340e4d` showed `check completed success`, `docker completed success` and `tier completed success` on the first poll.
+- Mutation, done in a throwaway copy from `git archive HEAD`, not in the worktree: I deleted `or to != addrs[0].addr_spec`. All 5 new cases then FAILED with `DID NOT RAISE`: `test_bad_recipient_raises[a@b.com (comment)]`, `[<a@b.com>]`, `[a@b.com ]`, `[a@b.com ]` and `[ a@b.com]`. The other 14 tests in `tests/test_message.py` passed. The new tests therefore guard the new line.
+- Probe, with `python -I` against the HEAD code in the scratch copy:
+  - Valid addresses build, and the `To:` line equals the input: `a@b.co`, `x_y-z@mail.example.vn`, `UPPER@Example.COM`, `first.last+tag@sub.example.com`, `o'neil@example.com`.
+  - These inputs raise `ValueError("invalid recipient")` with `__cause__ None`: `a@b.com (comment)`, `<a@b.com>`, `a@b.com `, `a@b.com `, ` a@b.com`, `a@b.com\r\nBcc: x@y.com`, `a@b.com\t`, `a@`, `""`, `a@b.com;c@d.com` and `"x@y.com" <a@b.com>`.
+
+### Acceptance criteria (items of this rework)
+- [x] Attempt 2 Issue 1: only one plain address is accepted, and `To:` equals its addr_spec. Evidence: `app/render/message.py:26`, the 5 new cases in `tests/test_message.py:71-75`, the mutation above, and the probe.
+- [x] No regression. All 126 tests pass, the valid-address probe passes, and the earlier rejections still hold (display name, `a@`, multiple addresses).
+
+### Issues
+None.
+
+### Rules (CLAUDE.md)
+No violations found. Both changed code files are in Attempt 3's file table and are named in Attempt 2's fix instruction. There are no out-of-plan files.
+
+### Blockers from review agents
+None.
+
+### Nits (do not block)
+- The `impl-log.md` Attempt 3 file table lists `a@b.com ` twice. One of them is meant to be the U+2028 case, but that character does not appear in the text. The test file itself is correct (`"a@b.com "`).
+- `.isprintable()` at `message.py:25` is now redundant because the `to != addr_spec` check already covers it. Keeping it as belt-and-braces is fine.
+
+### Follow-ups (out of scope)
+- Domain literal `a@[127.0.0.1]` is still accepted. MAIL-004 should reject it with `EmailStr` at the API edge (carried over from Attempt 2).

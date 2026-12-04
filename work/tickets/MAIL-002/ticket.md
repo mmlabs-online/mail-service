@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| State | REWORK |
+| State | DONE |
 | Priority | P1 |
 | Size | M |
 | Areas | architecture, api, security |
@@ -11,8 +11,8 @@
 | Needs Ming | — |
 | Attempts | 2 |
 | Created | 2026-12-04 |
-| Claimed by | claude@2026-12-04T14:19:55Z |
-| PR | — |
+| Claimed by | — |
+| PR | https://github.com/mmlabs-online/mail-service/pull/5 |
 
 ## Goal
 Define how a mail type is declared (data model, templates, link fields, priority, owner app) and render it safely, so templates can be added one PR at a time.
@@ -53,3 +53,9 @@ Plan approved (2026-12-04, batch 2026-12-04-1). Split approved (slice 1 here, re
 
 ## Handoff
 - 2026-12-04 — claude — BACKLOG; created from the spec §10 plan (spaceM debt issue #82). Gate `plan-approval`: touches High paths (`app/**`).
+
+### 2026-12-04 — claude — DONE
+- Agent calls: implementer×3 sonnet, reviewer×3 opus, appsec-engineer×1 opus (batch 2026-12-04-1)
+- Done: slice 1 — mail type registry (startup fails on duplicate/unknown prefix/broken template), Jinja2 renderer (autoescape, StrictUndefined, subject collapsed), link origin check (`MAIL_APP_ORIGINS`, fail closed), `compose()`, `build_email()` with strict single-recipient validation, 4 error codes, golden tests, template guard test. Attempt 1 PASS + appsec 🟡 folded in; attempt 2 REWORK (recipient comment/brackets/U+2028 still accepted); attempt 3 PASS.
+- In progress / next: Ming merges PR #5 (High). Then MAIL-002b (/v1 router, /v1/types, /v1/preview, auth stub) — AC5 moves there.
+- Gotchas: free-text `str` fields can carry phishing URLs → spaceM#86 must land before MAIL-007/008/009. MAIL-004: `EmailStr` at the API edge (domain literals still accepted here), never log `InvalidDataError.details`. Overlaps MAIL-010 in Dockerfile/pyproject/uv.lock (merge-tree clean).
