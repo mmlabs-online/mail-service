@@ -1,14 +1,18 @@
 import email
+from datetime import UTC, datetime
 from email.message import EmailMessage
 from email.policy import default
 
 import pytest
+from pydantic import HttpUrl
 
+from app.core.errors import InvalidDataError
 from app.mail.types import Priority, RenderedMail
 from app.registry import Registry
 from app.render.compose import compose
 from app.render.message import build_email
 from tests.conftest import ORIGINS
+from tests.fixtures.example_type import ExampleData
 from tests.test_compose import GOOD
 
 
@@ -41,13 +45,41 @@ def test_vietnamese_subject_and_body_roundtrip() -> None:
     assert "Đặng Ánh" in html.get_content()
 
 
-def test_subject_crlf_from_data_collapsed(example_registry: Registry) -> None:
-    rendered = compose(
-        example_registry,
-        caller_app="simap",
-        type_name="SIMAP_EXAMPLE_NOTICE",
-        data={**GOOD, "recipient_name": "x\r\nBcc: evil@example.com"},
-        origins=ORIGINS,
+def test_subject_crlf_from_data_rejected(example_registry: Registry) -> None:
+    with pytest.raises(InvalidDataError) as exc:
+        compose(
+            example_registry,
+            caller_app="simap",
+            type_name="SIMAP_EXAMPLE_NOTICE",
+            data={**GOOD, "recipient_name": "x\r\nBcc: evil@example.com"},
+            origins=ORIGINS,
+        )
+    assert exc.value.details == [{"field": "data.recipient_name", "reason": "plain_text_link"}]
+
+
+def test_subject_crlf_backstop_collapsed(example_registry: Registry) -> None:
+    # PlainText now refuses CR/LF; the renderer and build_email must still hold on their own.
+    mail_type = example_registry.get("SIMAP_EXAMPLE_NOTICE")
+    assert mail_type is not None
+    model = ExampleData.model_construct(
+        **{
+            **GOOD,
+            "recipient_name": "x\r\nBcc: evil@example.com",
+            "starts_at": datetime(2026, 12, 4, 9, tzinfo=UTC),
+            "link": HttpUrl("https://simap.example.test/x"),
+            "org_name": None,
+        }
+    )
+    subject, html, text = example_registry.renderer.render(
+        mail_type, example_registry.subject_template(mail_type.name), model
+    )
+    rendered = RenderedMail(
+        type=mail_type.name,
+        app=mail_type.app,
+        priority=mail_type.priority,
+        subject=subject,
+        html=html,
+        text=text,
     )
     assert "\r" not in rendered.subject
     assert "\n" not in rendered.subject
