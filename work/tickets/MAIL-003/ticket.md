@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| State | PLANNING |
+| State | IN_PROGRESS |
 | Priority | P1 |
 | Size | M |
 | Areas | architecture, security |
@@ -11,7 +11,7 @@
 | Needs Ming | — |
 | Attempts | 0 |
 | Created | 2026-12-04 |
-| Claimed by | claude@2026-12-04T13:17:11Z |
+| Claimed by | claude@2026-12-04T14:19:55Z |
 | PR | — |
 
 ## Goal
@@ -52,7 +52,7 @@ docs/spec-v1.md §7.1, §7.2, §7.4, §8; decisions M3, M8, M11; org-admin-api `
 - Manual: send through Mailpit, check headers and both parts
 
 ## Notes / answers from Ming
-—
+Plan approved (2026-12-04, batch 2026-12-04-1). Split approved (slice 1 here, rest in MAIL-003b). Q9: separate `MAILPIT_HOST`/`MAILPIT_PORT` (D1, already recorded in `work/decisions.md` on main — do not edit decisions.md on this branch). Q10: production SMTP host pin is a separate debt issue, not here.
 
 ## Handoff
 - 2026-12-04 — claude — BACKLOG; created from the spec §10 plan (spaceM debt issue #82). Gate `plan-approval`: touches High paths (`app/**`).
