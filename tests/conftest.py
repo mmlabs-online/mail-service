@@ -1,3 +1,5 @@
+import smtplib
+import socket
 from collections.abc import AsyncIterator, Callable
 from pathlib import Path
 from typing import Any
@@ -22,6 +24,8 @@ CONFIG_KEYS = [
     "MAIL_FROM",
     "MAIL_RECIPIENT_ALLOWLIST",
     "MAIL_APP_ORIGINS",
+    "MAILPIT_HOST",
+    "MAILPIT_PORT",
     "ORG_ADMIN_API_URL",
     "ORG_ADMIN_CREDENTIAL",
     "ALERT_ZALO_BOT_TOKEN",
@@ -81,3 +85,21 @@ def example_registry(test_renderer: Renderer) -> Registry:
     from tests.fixtures.example_type import CALECHIP_EXAMPLE_NOTICE, SIMAP_EXAMPLE_NOTICE
 
     return build_registry([SIMAP_EXAMPLE_NOTICE, CALECHIP_EXAMPLE_NOTICE], test_renderer)
+
+
+@pytest.fixture(autouse=True)
+def real_network_calls(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """No test opens a real SMTP connection or socket (R5). Calls are recorded, then refused."""
+    calls: list[str] = []
+
+    def _blocked(name: str) -> Callable[..., Any]:
+        def stub(*args: object, **kwargs: object) -> Any:
+            calls.append(name)
+            raise RuntimeError("real network in tests")
+
+        return stub
+
+    monkeypatch.setattr(smtplib, "SMTP", _blocked("smtplib.SMTP"))
+    monkeypatch.setattr(smtplib, "SMTP_SSL", _blocked("smtplib.SMTP_SSL"))
+    monkeypatch.setattr(socket, "create_connection", _blocked("socket.create_connection"))
+    return calls

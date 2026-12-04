@@ -155,6 +155,7 @@ def test_docs_enabled_override(monkeypatch: pytest.MonkeyPatch) -> None:
     _production(monkeypatch, API_DOCS_ENABLED="true")
     assert Settings().docs_enabled is True
     monkeypatch.setenv("APP_ENV", "test")
+    monkeypatch.setenv("MAIL_TRANSPORT", "console")  # gmail is refused in test
     monkeypatch.setenv("API_DOCS_ENABLED", "false")
     assert Settings().docs_enabled is False
 
@@ -174,6 +175,8 @@ def test_docs_enabled_override(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_transport_configured(
     monkeypatch: pytest.MonkeyPatch, transport: str, env: dict[str, str], expected: bool
 ) -> None:
+    monkeypatch.setenv("APP_ENV", "staging")  # gmail is refused in local and test
+    monkeypatch.setenv("MAIL_RECIPIENT_ALLOWLIST", '["a@example.com"]')
     monkeypatch.setenv("MAIL_TRANSPORT", transport)
     for k, v in env.items():
         monkeypatch.setenv(k, v)
@@ -222,3 +225,76 @@ def test_app_origins_error_hides_values(monkeypatch: pytest.MonkeyPatch) -> None
     with pytest.raises(ValueError, match="MAIL_APP_ORIGINS") as exc:
         Settings()
     assert "sentinel-origin-1f2e" not in str(exc.value)
+
+
+@pytest.mark.parametrize("app_env", ["local", "test"])
+def test_gmail_refused_in_local_and_test(monkeypatch: pytest.MonkeyPatch, app_env: str) -> None:
+    monkeypatch.setenv("APP_ENV", app_env)
+    monkeypatch.setenv("MAIL_TRANSPORT", "gmail")
+    monkeypatch.setenv("SMTP_USERNAME", SENTINEL + "-user")
+    monkeypatch.setenv("SMTP_PASSWORD", SENTINEL + "-pw")
+    monkeypatch.setenv("MAIL_FROM", SENTINEL + "@example.com")
+    with pytest.raises(ValidationError) as exc:
+        Settings()
+    assert "MAIL_TRANSPORT" in str(exc.value)
+    assert SENTINEL not in str(exc.value)
+
+
+def test_gmail_allowed_in_staging_with_allowlist(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("APP_ENV", "staging")
+    monkeypatch.setenv("MAIL_TRANSPORT", "gmail")
+    monkeypatch.setenv("MAIL_RECIPIENT_ALLOWLIST", '["a@example.com"]')
+    assert Settings().mail_transport == "gmail"
+
+
+def test_mailpit_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
+    settings = Settings()
+    assert settings.mailpit_host == "localhost"
+    assert settings.mailpit_port == 1025
+    monkeypatch.setenv("MAILPIT_PORT", "70000")
+    with pytest.raises(ValidationError) as exc:
+        Settings()
+    assert "70000" not in str(exc.value)
+
+
+@pytest.mark.parametrize("env", ["local", "test"])
+@pytest.mark.parametrize(
+    "host", ["localhost", "127.0.0.1", "::1", "mailpit", "host.docker.internal"]
+)
+def test_mailpit_local_hosts_allowed(monkeypatch: pytest.MonkeyPatch, env: str, host: str) -> None:
+    monkeypatch.setenv("APP_ENV", env)
+    monkeypatch.setenv("MAIL_TRANSPORT", "mailpit")
+    monkeypatch.setenv("MAILPIT_HOST", host)
+    assert Settings().mailpit_host == host
+
+
+@pytest.mark.parametrize("env", ["local", "test"])
+def test_mailpit_remote_host_refused_names_key_only(
+    monkeypatch: pytest.MonkeyPatch, env: str
+) -> None:
+    monkeypatch.setenv("APP_ENV", env)
+    monkeypatch.setenv("MAIL_TRANSPORT", "mailpit")
+    monkeypatch.setenv("MAILPIT_HOST", f"{SENTINEL}.example.com")
+    with pytest.raises(ValidationError) as exc:
+        Settings()
+    assert "MAILPIT_HOST" in str(exc.value)
+    assert SENTINEL not in str(exc.value)
+
+
+@pytest.mark.parametrize("env", ["local", "test", "staging"])
+@pytest.mark.parametrize("port", [25, 465, 587])
+def test_mailpit_real_mail_ports_refused(
+    monkeypatch: pytest.MonkeyPatch, env: str, port: int
+) -> None:
+    monkeypatch.setenv("APP_ENV", env)
+    monkeypatch.setenv("MAIL_TRANSPORT", "mailpit")
+    monkeypatch.setenv("MAILPIT_PORT", str(port))
+    with pytest.raises(ValidationError) as exc:
+        Settings()
+    assert "MAILPIT_PORT" in str(exc.value)
+
+
+def test_mailpit_gate_ignored_for_other_transports(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("MAILPIT_HOST", "smtp.example.com")
+    monkeypatch.setenv("MAILPIT_PORT", "25")
+    assert Settings().mail_transport == "console"
