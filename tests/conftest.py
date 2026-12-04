@@ -1,4 +1,5 @@
 from collections.abc import AsyncIterator, Callable
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -6,6 +7,8 @@ from httpx import ASGITransport, AsyncClient
 
 from app.core.config import Settings
 from app.main import create_app
+from app.registry import Registry, build_registry
+from app.render.env import TEMPLATES_DIR, Renderer
 
 CONFIG_KEYS = [
     "APP_ENV",
@@ -18,6 +21,7 @@ CONFIG_KEYS = [
     "SMTP_PASSWORD",
     "MAIL_FROM",
     "MAIL_RECIPIENT_ALLOWLIST",
+    "MAIL_APP_ORIGINS",
     "ORG_ADMIN_API_URL",
     "ORG_ADMIN_CREDENTIAL",
     "ALERT_ZALO_BOT_TOKEN",
@@ -57,3 +61,23 @@ async def client() -> AsyncIterator[AsyncClient]:
     app = create_app(make_settings())
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
         yield c
+
+
+FIXTURE_TEMPLATES = Path(__file__).resolve().parent / "fixtures" / "templates"
+
+ORIGINS = {
+    "simap": ["https://simap.example.test"],
+    "calechip": ["https://calechip.example.test"],
+}
+
+
+@pytest.fixture
+def test_renderer() -> Renderer:
+    return Renderer([TEMPLATES_DIR, FIXTURE_TEMPLATES])
+
+
+@pytest.fixture
+def example_registry(test_renderer: Renderer) -> Registry:
+    from tests.fixtures.example_type import CALECHIP_EXAMPLE_NOTICE, SIMAP_EXAMPLE_NOTICE
+
+    return build_registry([SIMAP_EXAMPLE_NOTICE, CALECHIP_EXAMPLE_NOTICE], test_renderer)

@@ -1,0 +1,6 @@
+Xin chào {{ recipient_name }},
+
+{{ note }}
+{% if org_name %}Tổ chức: {{ org_name }}
+{% endif %}Bắt đầu: {{ starts_at.isoformat() }}
+Liên kết: {{ link }}
