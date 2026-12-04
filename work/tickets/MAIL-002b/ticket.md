@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| State | IN_PROGRESS |
+| State | REVIEW |
 | Priority | P1 |
 | Size | S |
 | Areas | api, security |
@@ -50,3 +50,4 @@ Split approved by Ming (2026-12-04, batch 2026-12-04-1). The design was already 
 
 ## Handoff
 - 2026-12-04 — claude — BACKLOG; created from the parent ticket's split proposal (batch 2026-12-04-1).
+- 2026-12-04 — claude — IMPLEMENT attempt 1 done; state REVIEW. Three commits (C1 PlainText/#86, C2 endpoints, C3 records). `make check` green (294 passed); `docker build .` not run (no Docker daemon here). Details in impl-log.md.
