@@ -23,6 +23,7 @@ def build_email(rendered: RenderedMail, *, to: str) -> EmailMessage:
             or not addrs[0].username
             or not addrs[0].domain
             or not addrs[0].addr_spec.isprintable()
+            or to != addrs[0].addr_spec
         ):
             raise ValueError("invalid recipient")
     except (ValueError, IndexError):

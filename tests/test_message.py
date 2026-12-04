@@ -68,6 +68,11 @@ def test_subject_crlf_from_data_collapsed(example_registry: Registry) -> None:
         "a b@c.com",
         '"x@y.com" <a@b.com>',
         "=?utf-8?q?x=40y=2Ecom?= <a@b.com>",
+        "a@b.com (comment)",
+        "<a@b.com>",
+        "a@b.com\u2028",
+        "a@b.com ",
+        " a@b.com",
     ],
 )
 def test_bad_recipient_raises(to: str) -> None:

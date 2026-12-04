@@ -71,3 +71,25 @@ Merged `origin/main` first (no conflicts).
 
 ### Follow-ups
 - `PlainText` free-text URL item deferred to a debt issue (orchestrator files it).
+
+## Attempt 3 — 2026-12-04 (rework)
+
+Fixed only Attempt 2 Issue 1 (recipient must be a bare addr_spec equal to the input).
+
+### Files touched
+| File | Required because |
+|---|---|
+| `app/render/message.py` | Issue 1: added `or to != addrs[0].addr_spec` to the rejection condition, so comment, angle-bracket, leading/trailing whitespace and U+2028 forms are refused |
+| `tests/test_message.py` | Added to `test_bad_recipient_raises`: `a@b.com (comment)`, `<a@b.com>`, `a@b.com `, `a@b.com ` (trailing space), ` a@b.com` (leading space) |
+
+### Checks
+- `make check` exit 0: ruff `All checks passed!`, `59 files already formatted`, mypy `Success: no issues found in 19 source files`, pytest `126 passed` (121 + 5 new cases).
+
+### Out-of-plan files
+None.
+
+### Follow-ups
+- Domain-literal nit left for MAIL-004 (as instructed).
+
+### Scope self-check
+- Could the diff be smaller? No. Diff: +1 line in message.py, +5 test cases.
