@@ -12,19 +12,34 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
         with:
           enable-cache: true
+          version: "0.5.31"
+      - name: uv version guard
+        run: |
+          df=$(sed -n 's#^FROM ghcr.io/astral-sh/uv:\([^@]*\)@.*#\1#p' Dockerfile)
+          ci=$(sed -n 's#^ *version: "\(.*\)"$#\1#p' .github/workflows/ci.yml)
+          echo "Dockerfile uv=$df, setup-uv version=$ci"
+          if [ -z "$df" ] || [ "$df" != "$ci" ]; then echo "::error::uv version differs between Dockerfile and ci.yml"; exit 1; fi
       - run: uv sync --frozen
       - run: make check
 
   docker:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - name: build image
         run: docker build -t mail-service:ci .
+      - name: assert non-root uid
+        run: |
+          test "$(docker run --rm --entrypoint id mail-service:ci -u)" = 10001
+          test "$(docker run --rm --entrypoint id mail-service:ci -g)" = 10001
       # Start the built image and hit /health/live (no secrets, no push, console transport).
       - name: smoke test image
         run: |
