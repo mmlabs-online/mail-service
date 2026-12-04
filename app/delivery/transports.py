@@ -60,6 +60,34 @@ def _smtp(factory: SmtpFactory | None, host: str, port: int, timeout: float) -> 
     return (factory or smtplib.SMTP)(host, port, timeout=timeout)  # resolved at call time
 
 
+def _deliver(
+    factory: SmtpFactory | None,
+    host: str,
+    port: int,
+    timeout: float,
+    setup: Callable[[Any], None],
+    send: Callable[[Any], None],
+) -> None:
+    """Run one SMTP session. An error after `send` returned (e.g. on QUIT) is not a failure, so
+    the retry loop never duplicates a delivered mail; a QUIT error never hides the real one."""
+    error: MailDeliveryError | None = None
+    delivered = False
+    try:
+        with _smtp(factory, host, port, timeout) as smtp:
+            try:
+                setup(smtp)
+                send(smtp)
+                delivered = True
+            except Exception as exc:  # mapped below, outside the handler: no chained reply text
+                error = classify_smtp_error(exc)
+                raise
+    except Exception as exc:
+        if error is None and not delivered:
+            error = classify_smtp_error(exc)
+    if error is not None:
+        raise error
+
+
 class GmailSmtpTransport:
     """`smtp.gmail.com:587`, STARTTLS required, App Password login (stdlib `smtplib`)."""
 
@@ -87,18 +115,16 @@ class GmailSmtpTransport:
         await asyncio.to_thread(self._send_sync, mail.message, mail.to)
 
     def _send_sync(self, msg: EmailMessage, to: str) -> None:
-        error: MailDeliveryError | None = None
-        try:
-            with _smtp(self._factory, self._host, self._port, self._timeout) as smtp:
-                smtp.ehlo()
-                smtp.starttls(context=_tls_context())
-                smtp.ehlo()
-                smtp.login(self._username, self._password.get_secret_value())
-                smtp.send_message(msg, from_addr=self._from, to_addrs=[to])
-        except Exception as exc:  # mapped below, outside the handler: no chained reply text
-            error = classify_smtp_error(exc)
-        if error is not None:
-            raise error
+        def setup(smtp: Any) -> None:
+            smtp.ehlo()
+            smtp.starttls(context=_tls_context())
+            smtp.ehlo()
+            smtp.login(self._username, self._password.get_secret_value())
+
+        def send(smtp: Any) -> None:
+            smtp.send_message(msg, from_addr=self._from, to_addrs=[to])
+
+        _deliver(self._factory, self._host, self._port, self._timeout, setup, send)
 
 
 class MailpitTransport:
@@ -124,15 +150,12 @@ class MailpitTransport:
         await asyncio.to_thread(self._send_sync, mail.message, mail.to)
 
     def _send_sync(self, msg: EmailMessage, to: str) -> None:
-        error: MailDeliveryError | None = None
-        try:
-            with _smtp(self._factory, self._host, self._port, self._timeout) as smtp:
-                smtp.ehlo()
-                smtp.send_message(msg, from_addr=self._from, to_addrs=[to])
-        except Exception as exc:  # mapped below, outside the handler
-            error = classify_smtp_error(exc)
-        if error is not None:
-            raise error
+        def send(smtp: Any) -> None:
+            smtp.send_message(msg, from_addr=self._from, to_addrs=[to])
+
+        _deliver(
+            self._factory, self._host, self._port, self._timeout, lambda smtp: smtp.ehlo(), send
+        )
 
 
 class ConsoleTransport:

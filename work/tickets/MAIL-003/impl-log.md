@@ -11,7 +11,7 @@ Slice 1 only (transports, classification, gate, Mailpit compose, no-real-SMTP gu
 | `app/delivery/transports.py` | `Transport`, Gmail/Mailpit/Console, `build_transport` |
 | `app/core/config.py` | `mailpit_host`/`mailpit_port`, `_local_test_gmail_gate` (AC7) |
 | `.env.example` | blind append of `MAILPIT_HOST=` and `MAILPIT_PORT=` (names only) |
-| `docker-compose.yml` | Mailpit, `axllent/mailpit:v1.21.8`, ports bound to 127.0.0.1 |
+| `docker-compose.yml` | Mailpit, `axllent/mailpit:v1.34.1`, ports bound to 127.0.0.1 |
 | `tests/conftest.py` | `CONFIG_KEYS` + autouse `real_network_calls` guard (AC6) |
 | `tests/test_config.py` | rewrite `test_transport_configured` under staging; gate and Mailpit tests |
 | `tests/test_startup.py` | `test_import_fails_local_gmail` |
@@ -31,7 +31,7 @@ Slice 1 only (transports, classification, gate, Mailpit compose, no-real-SMTP gu
 - build: `docker build .` not run (Docker/ghcr.io not available to agents; CI job covers it)
 
 ### Mailpit pin
-`v1.21.8` chosen from memory. I could not verify "current stable" (no network access to the release list). Ming or CI should confirm or bump it.
+`v1.34.1`, verified via Docker Hub tags API 2026-12-04 (by the reviewer, Attempt 1: current stable, pushed 2026-11-30). Digest pinning stays with MAIL-010.
 
 ### Manual Mailpit check (Ming, after merge)
 `docker compose up -d mailpit`, then:
@@ -63,3 +63,22 @@ None.
 ### Scope self-check
 - Could the diff be smaller? No; code is the plan's file list, tests are the plan's table.
 - Diff size: see `git show --stat HEAD`.
+
+## Attempt 2 (rework)
+
+### Files touched
+- `docker-compose.yml`: Mailpit tag `v1.34.1` (review Issue 1); 127.0.0.1 bindings kept.
+- `app/delivery/transports.py`: new `_deliver` helper shared by Gmail and Mailpit. `delivered = True` is set right after `send_message`; an error from `__exit__`/QUIT after that does not raise. A QUIT error after a failed send keeps the original classified error.
+- `app/core/config.py`: `_mailpit_gate`. Local/test: `mailpit_host` must be in `{localhost, 127.0.0.1, ::1, mailpit, host.docker.internal}`. Every non-production env: `mailpit_port` 25/465/587 refused. Messages name the key only.
+- `tests/test_delivery_transports.py`: `FakeSMTP` `fail["quit"]`; QUIT 421 after delivery returns normally; QUIT failure after failed send keeps the original (550 permanent) error, no sentinel leaked (both transports).
+- `tests/test_config.py`: parametrized host allow/refuse (sentinel host not in error), port refusal (local/test/staging x 25/465/587), gate ignored for other transports.
+- `tests/conftest.py`: `smtplib.SMTP_SSL` added to the autouse network guard.
+
+### Checks
+- `make check` exit 0: ruff "All checks passed!", format "45 files already formatted", mypy "Success: no issues found in 13 source files", pytest "125 passed".
+
+### MAIL-003b plan input
+Staging allowlist handling is unchanged here: MAIL-003b must apply `MAIL_RECIPIENT_ALLOWLIST` to every non-console transport (incl. Mailpit in staging), and keep the rule "delivered, then QUIT failed = sent" in the retry loop.
+
+### Out-of-plan files
+None. Follow-up (security nit, not done): `msg["To"].addresses` assumes `policy.default`; traceback frames hold `msg`/`to`.

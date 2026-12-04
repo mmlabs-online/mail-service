@@ -6,6 +6,11 @@ from typing import Literal, Self
 from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+MAILPIT_LOCAL_HOSTS = frozenset(
+    {"localhost", "127.0.0.1", "::1", "mailpit", "host.docker.internal"}
+)
+MAILPIT_BLOCKED_PORTS = frozenset({25, 465, 587})
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
@@ -85,6 +90,17 @@ class Settings(BaseSettings):
     def _local_test_gmail_gate(self) -> Self:
         if self.mail_transport == "gmail" and self.app_env in ("local", "test"):
             raise ValueError("MAIL_TRANSPORT=gmail is only allowed in staging or production")
+        return self
+
+    @model_validator(mode="after")
+    def _mailpit_gate(self) -> Self:
+        """Mailpit is a generic plain-SMTP client: keep it away from real mail servers (R5)."""
+        if self.mail_transport != "mailpit":
+            return self
+        if self.app_env in ("local", "test") and self.mailpit_host not in MAILPIT_LOCAL_HOSTS:
+            raise ValueError("MAILPIT_HOST must be a local host in local or test")
+        if self.app_env != "production" and self.mailpit_port in MAILPIT_BLOCKED_PORTS:
+            raise ValueError("MAILPIT_PORT must not be a real mail submission port")
         return self
 
 

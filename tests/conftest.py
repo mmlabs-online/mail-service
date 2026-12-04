@@ -76,5 +76,6 @@ def real_network_calls(monkeypatch: pytest.MonkeyPatch) -> list[str]:
         return stub
 
     monkeypatch.setattr(smtplib, "SMTP", _blocked("smtplib.SMTP"))
+    monkeypatch.setattr(smtplib, "SMTP_SSL", _blocked("smtplib.SMTP_SSL"))
     monkeypatch.setattr(socket, "create_connection", _blocked("socket.create_connection"))
     return calls

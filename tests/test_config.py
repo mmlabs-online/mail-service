@@ -209,3 +209,46 @@ def test_mailpit_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
     with pytest.raises(ValidationError) as exc:
         Settings()
     assert "70000" not in str(exc.value)
+
+
+@pytest.mark.parametrize("env", ["local", "test"])
+@pytest.mark.parametrize(
+    "host", ["localhost", "127.0.0.1", "::1", "mailpit", "host.docker.internal"]
+)
+def test_mailpit_local_hosts_allowed(monkeypatch: pytest.MonkeyPatch, env: str, host: str) -> None:
+    monkeypatch.setenv("APP_ENV", env)
+    monkeypatch.setenv("MAIL_TRANSPORT", "mailpit")
+    monkeypatch.setenv("MAILPIT_HOST", host)
+    assert Settings().mailpit_host == host
+
+
+@pytest.mark.parametrize("env", ["local", "test"])
+def test_mailpit_remote_host_refused_names_key_only(
+    monkeypatch: pytest.MonkeyPatch, env: str
+) -> None:
+    monkeypatch.setenv("APP_ENV", env)
+    monkeypatch.setenv("MAIL_TRANSPORT", "mailpit")
+    monkeypatch.setenv("MAILPIT_HOST", f"{SENTINEL}.example.com")
+    with pytest.raises(ValidationError) as exc:
+        Settings()
+    assert "MAILPIT_HOST" in str(exc.value)
+    assert SENTINEL not in str(exc.value)
+
+
+@pytest.mark.parametrize("env", ["local", "test", "staging"])
+@pytest.mark.parametrize("port", [25, 465, 587])
+def test_mailpit_real_mail_ports_refused(
+    monkeypatch: pytest.MonkeyPatch, env: str, port: int
+) -> None:
+    monkeypatch.setenv("APP_ENV", env)
+    monkeypatch.setenv("MAIL_TRANSPORT", "mailpit")
+    monkeypatch.setenv("MAILPIT_PORT", str(port))
+    with pytest.raises(ValidationError) as exc:
+        Settings()
+    assert "MAILPIT_PORT" in str(exc.value)
+
+
+def test_mailpit_gate_ignored_for_other_transports(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("MAILPIT_HOST", "smtp.example.com")
+    monkeypatch.setenv("MAILPIT_PORT", "25")
+    assert Settings().mail_transport == "console"

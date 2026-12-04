@@ -1,7 +1,7 @@
 # Local mail catcher (spec §8). No credentials; bound to localhost only (R5).
 services:
   mailpit:
-    image: axllent/mailpit:v1.21.8
+    image: axllent/mailpit:v1.34.1
     ports:
       - "127.0.0.1:1025:1025" # SMTP
       - "127.0.0.1:8025:8025" # web UI

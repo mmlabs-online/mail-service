@@ -49,6 +49,7 @@ class FakeSMTP:
 
     def __exit__(self, *exc: object) -> None:
         self.calls.append("quit")
+        self._maybe_fail("quit")
 
     def ehlo(self) -> None:
         self.calls.append("ehlo")
@@ -289,6 +290,31 @@ async def test_mailpit_errors_classified() -> None:
     with pytest.raises(MailDeliveryError) as exc:
         await _mailpit().send(_mail())
     assert exc.value.kind == "transient"
+
+
+@pytest.mark.parametrize("make", [_gmail, _mailpit])
+async def test_quit_error_after_delivery_is_not_a_failure(make: Any) -> None:
+    FakeSMTP.fail = {
+        "quit": smtplib.SMTPResponseException(421, b"closing <" + TOKEN.encode() + b">")
+    }
+    await make().send(_mail())
+    (smtp,) = FakeSMTP.instances
+    assert smtp.calls[-2:] == ["send_message", "quit"]
+
+
+@pytest.mark.parametrize("make", [_gmail, _mailpit])
+async def test_quit_error_after_failed_send_keeps_original_error(make: Any) -> None:
+    FakeSMTP.fail = {
+        "send_message": smtplib.SMTPResponseException(
+            550, b"no such user <" + TOKEN.encode() + b">"
+        ),
+        "quit": smtplib.SMTPResponseException(421, b"closing"),
+    }
+    with pytest.raises(MailDeliveryError) as exc:
+        await make().send(_mail())
+    assert exc.value.kind == "permanent"
+    assert exc.value.smtp_code == 550
+    assert TOKEN not in str(exc.value) + repr(exc.value)
 
 
 async def test_console_transport_logs_id_and_type_only(caplog: pytest.LogCaptureFixture) -> None:
