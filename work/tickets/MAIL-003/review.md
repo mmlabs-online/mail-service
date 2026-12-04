@@ -51,3 +51,45 @@ None at the time of writing. The orchestrator adds 🔴 findings from `security-
 
 ### Ming verification after merge
 - Mailpit round trip with the snippet in impl-log.md ("Manual Mailpit check"): From, To, Vietnamese subject diacritics, both text and HTML parts. `docker compose ps` shows 127.0.0.1 bindings only.
+
+## Attempt 2 — 2026-12-04
+Verdict: PASS
+
+Scope reviewed: Attempt 2 rework (`268e556..f63f12f`) plus a regression pass over the full slice-1 diff `origin/main...HEAD` at `f63f12f`.
+
+### Checks (run by reviewer)
+- `make check` — exit 0. `ruff check` "All checks passed!"; `ruff format --check` "45 files already formatted"; `mypy` "Success: no issues found in 13 source files"; `pytest` "125 passed" (99 → 125). Matches impl-log.md Attempt 2.
+- `docker build .` — not runnable in the agent sandbox. CI check-runs on PR #3 for `f63f12f`: `check` success, `docker` success, `tier` success.
+- Mutation 1 (throwaway `git archive HEAD` copy, not the worktree): `app/delivery/transports.py:85` `if error is None and not delivered:` → `if error is None:`. Result: `test_quit_error_after_delivery_is_not_a_failure[_gmail]` and `[_mailpit]` FAIL (`MailDeliveryError: mail delivery failed: transient`). The guard is covered.
+- Mutation 2 (same copy): `:85` → `if not delivered:` (a QUIT error overwrites the original). Result: `test_quit_error_after_failed_send_keeps_original_error[_gmail]` and `[_mailpit]` FAIL. The "original error kept" path is covered.
+- `grep -rnE "exc_info|logger\.exception|set_debuglevel" app/delivery` — no matches.
+
+### Acceptance criteria
+- [x] Attempt 1 Issue 1 (Mailpit tag) — evidence: `docker-compose.yml:4` `axllent/mailpit:v1.34.1`; `:6-7` both ports bound to `127.0.0.1`. The impl-log "Mailpit pin" note is updated (impl-log.md:33-34).
+- [x] appsec 🟡 QUIT after delivery — evidence: shared `_deliver` (`app/delivery/transports.py:63-88`) is used by both `GmailSmtpTransport` and `MailpitTransport`. `delivered = True` is set right after `send` (`:80`). An outer exception is classified only if `error is None and not delivered` (`:85`). `raise error` is outside any handler (`:88`), so there is no chained reply text. Tests: `test_quit_error_after_delivery_is_not_a_failure[_gmail|_mailpit]` (QUIT 421 carrying the token sentinel returns normally) and `test_quit_error_after_failed_send_keeps_original_error[_gmail|_mailpit]` (550 permanent is kept; no sentinel in `str`/`repr`). Both pass, and both mutations above kill them.
+- [x] appsec 🟡 Mailpit host/port gate — evidence: `app/core/config.py:95-104` `_mailpit_gate`. In local/test, the host must be in `MAILPIT_LOCAL_HOSTS` (`:9-11`). In every non-production env, ports 25/465/587 are refused (`:12`). Messages name the key only. Tests: `tests/test_config.py:218` (10 allowed cases), `:226` (refused; sentinel host not in the error), `:240` (local/test/staging × 25/465/587), `:251` (gate ignored for other transports). All pass.
+- [x] appsec 💭 `SMTP_SSL` guard — evidence: `tests/conftest.py:79` in the autouse network guard.
+- [x] Prior ACs (AC1, AC3, AC6, AC7, `test_outbound_mail_fields`) — still pass in the 125-test run; no regression.
+
+Scope: Attempt 2 changes only `app/core/config.py`, `app/delivery/transports.py`, `docker-compose.yml`, `tests/{conftest,test_config,test_delivery_transports}.py` and the ticket's `work/` files. All of these are planned files, or the rework items named by Attempt 1 / security-review.md. No new feature and no new High path. The `ticket.md` Attempts 0→1 change is bookkeeping.
+
+### Issues
+None.
+
+### Rules (CLAUDE.md)
+No violations found. R1: the classified error is raised outside `except`, and the QUIT reply text is not leaked (tested with a sentinel). R5: the Mailpit gate plus the 127.0.0.1 bindings, and the network guard now also covers `SMTP_SSL`.
+
+### Blockers from review agents
+None. The security-review.md Attempt 1 had no 🔴; both 🟡 are fixed above.
+
+### Nits (do not block)
+- `app/core/config.py:100` — the host check is an exact, case-sensitive match (`LOCALHOST` or `localhost.` is refused). This fails safe; no change needed.
+- `app/delivery/transports.py:84-86` — once `delivered` is True, any exception from `__exit__` is swallowed silently. That is correct for the retry semantics. MAIL-003b may want a kind/code-only debug log for it.
+
+### Follow-ups (out of scope)
+- MAIL-003b: the staging `MAILPIT_HOST` is not restricted here. Apply `MAIL_RECIPIENT_ALLOWLIST` to every non-console transport, and keep "delivered, then QUIT failed = sent" in the retry loop (impl-log.md Attempt 2, "MAIL-003b plan input").
+- Security 💭 not addressed (recorded in impl-log): `msg["To"].addresses` assumes `policy.default`; traceback frames hold `msg`/`to` (MAIL-003b/005 worker logging).
+- Carried from Attempt 1: RCPT-time `550 5.4.5` is classified `permanent` (MAIL-005); production SMTP host pin (debt #84).
+
+### Ming verification after merge
+- Mailpit round trip with the snippet in impl-log.md ("Manual Mailpit check"): From, To, Vietnamese subject diacritics, text and HTML parts. `docker compose ps` shows 127.0.0.1 bindings only, image `v1.34.1`.
