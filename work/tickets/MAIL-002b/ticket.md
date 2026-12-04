@@ -2,17 +2,17 @@
 
 | Field | Value |
 |---|---|
-| State | REVIEW |
+| State | REWORK |
 | Priority | P1 |
 | Size | S |
 | Areas | api, security |
 | Gate | plan-approval |
 | Depends on | MAIL-002 |
 | Needs Ming | — |
-| Attempts | 0 |
+| Attempts | 1 |
 | Created | 2026-12-04 |
 | Claimed by | claude@2026-12-04T14:46:54Z |
-| PR | — |
+| PR | https://github.com/mmlabs-online/mail-service/pull/14 |
 
 ## Goal
 Developers can list their app's mail types with JSON Schema and preview a rendered mail outside production.
