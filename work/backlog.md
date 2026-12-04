@@ -8,7 +8,7 @@ This board is changed only on `main`; each ticket's `ticket.md` is the source of
 
 | ID | Title | State | Priority | Size | Areas | Depends on | Gate | Attempts | Updated |
 |---|---|---|---|---|---|---|---|---|---|
-| MAIL-001 | Skeleton: FastAPI app, config, error envelope, health, make check, CI, Dockerfile | IN_PROGRESS | P1 | M | architecture, api, security | — | plan-approval | 0 | 2026-12-04 |
+| MAIL-001 | Skeleton: FastAPI app, config, error envelope, health, make check, CI, Dockerfile | DONE | P1 | M | architecture, api, security | — | plan-approval | 0 | 2026-12-04 |
 | MAIL-001b | Release workflow: release/X.Y.Z → image → deployment PR (from org-admin-api) | BACKLOG | P1 | S | architecture, security | MAIL-001 | plan-approval | 0 | 2026-12-04 |
 | MAIL-002 | Mail type registry, Jinja2 renderer, /v1/types and /v1/preview | BACKLOG | P1 | M | architecture, api, security | MAIL-001 | plan-approval | 0 | 2026-12-04 |
 | MAIL-003 | In-memory priority queue and worker, Gmail SMTP transport, console and Mailpit transports | BACKLOG | P1 | M | architecture, security | MAIL-001 | plan-approval | 0 | 2026-12-04 |
