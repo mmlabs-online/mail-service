@@ -7,7 +7,7 @@
 | Size | S |
 | Areas | api, security |
 | Gate | plan-approval |
-| Depends on | MAIL-003b |
+| Depends on | MAIL-003c |
 | Needs Ming | — |
 | Attempts | 0 |
 | Created | 2026-12-04 |
