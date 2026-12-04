@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| State | PLANNING |
+| State | IN_PROGRESS |
 | Priority | P1 |
 | Size | S |
 | Areas | api, security |
@@ -45,6 +45,7 @@ docs/spec-v1.md §6.2; split from MAIL-002 (`work/tickets/MAIL-002/plan.md` → 
 - Manual: —
 
 ## Notes / answers from Ming
+Plan approved (2026-12-04, batch 2026-12-04-2) — "duyệt hết, mặc định": all plan questions take their defaults (batch Q1–Q11 for MAIL-002b, Q12–Q27 for MAIL-003b); decisions recorded as D4–D8 in work/decisions.md.
 Split approved by Ming (2026-12-04, batch 2026-12-04-1). The design was already reviewed in the parent plan's Split proposal; it still gets its own plan and plan approval.
 
 ## Handoff
