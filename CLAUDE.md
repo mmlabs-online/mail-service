@@ -5,7 +5,7 @@ calechip, simap, …) sends `type + to + data`; the service validates the data a
 renders the template it owns and sends the mail through Gmail SMTP. Callers authenticate with an
 org-admin-api app credential (scope `mail:send`).
 
-- Spec, decisions M1–M10, plan and usage: [docs/spec-v1.md](docs/spec-v1.md) — source of truth for
+- Spec, decisions M1–M13, plan and usage: [docs/spec-v1.md](docs/spec-v1.md) — source of truth for
   scope. If this file, a ticket and the spec disagree, the spec wins; flag the conflict.
 - Status: design phase; no code yet (skeleton is plan phase P1).
 

@@ -18,7 +18,7 @@ a kit upgrade never overwrites this file. Keep it short; rules themselves live i
 
 ## Scope sources
 <!-- Files the planner quotes. Order = precedence. -->
-- `docs/spec-v1.md` (decisions M1–M10 in §0 win over the rest of the spec)
+- `docs/spec-v1.md` (decisions M1–M13 in §0 win over the rest of the spec)
 - `docs/adr/` (once ADRs exist)
 - `work/decisions.md`
 
