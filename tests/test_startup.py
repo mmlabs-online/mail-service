@@ -28,3 +28,10 @@ def test_import_fails_in_production_without_keys() -> None:
 
 def test_import_ok_by_default() -> None:
     assert _run({}).returncode == 0
+
+
+def test_import_fails_local_gmail() -> None:
+    result = _run({"APP_ENV": "local", "MAIL_TRANSPORT": "gmail", "SMTP_PASSWORD": SENTINEL})
+    assert result.returncode != 0
+    assert "MAIL_TRANSPORT" in result.stderr
+    assert SENTINEL not in result.stderr

@@ -1,3 +1,5 @@
+import smtplib
+import socket
 from collections.abc import AsyncIterator, Callable
 from typing import Any
 
@@ -18,6 +20,8 @@ CONFIG_KEYS = [
     "SMTP_PASSWORD",
     "MAIL_FROM",
     "MAIL_RECIPIENT_ALLOWLIST",
+    "MAILPIT_HOST",
+    "MAILPIT_PORT",
     "ORG_ADMIN_API_URL",
     "ORG_ADMIN_CREDENTIAL",
     "ALERT_ZALO_BOT_TOKEN",
@@ -57,3 +61,21 @@ async def client() -> AsyncIterator[AsyncClient]:
     app = create_app(make_settings())
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
         yield c
+
+
+@pytest.fixture(autouse=True)
+def real_network_calls(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """No test opens a real SMTP connection or socket (R5). Calls are recorded, then refused."""
+    calls: list[str] = []
+
+    def _blocked(name: str) -> Callable[..., Any]:
+        def stub(*args: object, **kwargs: object) -> Any:
+            calls.append(name)
+            raise RuntimeError("real network in tests")
+
+        return stub
+
+    monkeypatch.setattr(smtplib, "SMTP", _blocked("smtplib.SMTP"))
+    monkeypatch.setattr(smtplib, "SMTP_SSL", _blocked("smtplib.SMTP_SSL"))
+    monkeypatch.setattr(socket, "create_connection", _blocked("socket.create_connection"))
+    return calls

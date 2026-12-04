@@ -2,17 +2,17 @@
 
 | Field | Value |
 |---|---|
-| State | BACKLOG |
+| State | DONE |
 | Priority | P1 |
 | Size | M |
 | Areas | architecture, security |
 | Gate | plan-approval |
 | Depends on | MAIL-001 |
 | Needs Ming | — |
-| Attempts | 0 |
+| Attempts | 1 |
 | Created | 2026-12-04 |
 | Claimed by | — |
-| PR | — |
+| PR | https://github.com/mmlabs-online/mail-service/pull/3 |
 
 ## Goal
 Deliver rendered messages reliably within one process: ported Gmail sender and dispatcher from org-admin-api, with priority, retry and a bounded shutdown drain.
@@ -52,7 +52,13 @@ docs/spec-v1.md §7.1, §7.2, §7.4, §8; decisions M3, M8, M11; org-admin-api `
 - Manual: send through Mailpit, check headers and both parts
 
 ## Notes / answers from Ming
-—
+Plan approved (2026-12-04, batch 2026-12-04-1). Split approved (slice 1 here, rest in MAIL-003b). Q9: separate `MAILPIT_HOST`/`MAILPIT_PORT` (D1, already recorded in `work/decisions.md` on main — do not edit decisions.md on this branch). Q10: production SMTP host pin is a separate debt issue, not here.
 
 ## Handoff
 - 2026-12-04 — claude — BACKLOG; created from the spec §10 plan (spaceM debt issue #82). Gate `plan-approval`: touches High paths (`app/**`).
+
+### 2026-12-04 — claude — DONE
+- Agent calls: implementer×2 sonnet, reviewer×2 opus, appsec-engineer×1 opus (batch 2026-12-04-1)
+- Done: slice 1 — `app/delivery/` (OutboundMail, single-recipient parsing, SMTP error classification, Gmail/Mailpit/Console transports with mandatory STARTTLS and TLS ≥1.2), gmail refused in local/test, Mailpit host/port gate, docker-compose Mailpit v1.34.1 on 127.0.0.1, autouse no-network guard. Attempt 1 REWORK (unverified Mailpit tag); attempt 2 also fixed appsec 🟡: QUIT failure after delivery no longer reported as failure (would have caused duplicate mails with live tokens), Mailpit gate.
+- In progress / next: Ming merges PR #3 (High). Then MAIL-003b (dispatcher, retry, allowlist, status store, lifespan) — ACs 1–5 move there.
+- Gotchas: MAIL-003b must keep "delivered then QUIT failed = sent" in the retry loop, apply the staging allowlist to every non-console transport, never log exceptions (traceback frames hold msg/to). 550 5.4.5 quota at RCPT is classified permanent → check in MAIL-005.
