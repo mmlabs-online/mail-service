@@ -53,3 +53,50 @@ Pending: `appsec-engineer` → `security-review.md` (triggered by `app/**`, `Doc
 - The registry only recognises fields typed exactly `HttpUrl` as links (`model.py:62-80`). A type author could use `AnyUrl`/`AnyHttpUrl`, or a plain `str` placed in `href`, and skip the origin check. Consider having the registry refuse any `AnyUrl` subclass that is not in `link_fields`, before MAIL-007/008/009 add real types.
 - Nested data models are plain `BaseModel` (e.g. `tests/test_links.py:10`). `extra="forbid"` on `MailData` does not reach them, so unknown nested keys are silently ignored. Consider requiring nested models to subclass `MailData` at registration.
 - MAIL-004: never log `InvalidDataError.details` (caller-controlled key names). Optionally cap or truncate `extra_forbidden` field paths. Its body-size cap bounds the key length.
+
+## Attempt 2 — 2026-12-04
+Verdict: REWORK
+
+Scope: rework of Attempt 1 Issue 1, the appsec 🟡 on recipient validation (`security-review.md` Attempt 1), nit `_resolve()`, template guard test, merge of `origin/main`. `PlainText` is deferred to spaceM debt #86 and is not reviewed here. Reviewed `git diff c6bbe37 HEAD` and `git diff origin/main...HEAD` at `a9b3402`.
+
+### Checks (run by reviewer)
+- all — `make check` exit 0: ruff `All checks passed!`, `59 files already formatted`, mypy `Success: no issues found in 19 source files`, pytest `121 passed in 1.02s`. Matches impl-log Attempt 2.
+- build — `docker build .` not runnable in the sandbox (no Docker daemon). CI on PR #5 for HEAD `a9b34024`: `check completed success`, `docker completed success`, `tier completed success` (first poll).
+- Mutation 1 (throwaway copy via `git archive HEAD`, not the worktree): `app/render/env.py:50` replaced by `line = subject.render(**context)` → `test_subject_crlf_from_data_collapsed` FAILED, 13 others passed.
+- Mutation 2 (same copy, restored): deleted `or addrs[0].display_name` in `app/render/message.py` → `test_bad_recipient_raises["x@y.com" <a@b.com>]` and `[=?utf-8?q?x=40y=2Ecom?= <a@b.com>]` FAILED, 12 passed.
+- Merge `3101c90`: it changes only `work/backlog.md`, `work/batches/2026-12-04-1.md`, `work/decisions.md`, `work/tickets/{MAIL-002b,MAIL-003b,MAIL-004,MAIL-005}/ticket.md`. `git diff origin/main 3101c90` on those paths is empty, so they are identical to `origin/main`. `origin/main` (`2b6b295`) is an ancestor of HEAD. The merge brought in no code and no unrelated changes.
+- Probe (`python -I`, scratch copy): valid plain addresses `a@b.co`, `x_y-z@mail.example.vn`, `UPPER@Example.COM`, `first.last+tag@sub.example.com`, `o'neil@example.com` build OK with `To` equal to the input. `a@`, `""`, `" "`, `a@b.com;c@d.com` raise `ValueError("invalid recipient")` with `__cause__ None`. See Issue 1 for inputs that are still accepted.
+
+### Acceptance criteria (items of this rework)
+- [x] Attempt 1 Issue 1: the subject test exercises production code. `tests/test_message.py:44` goes through `compose()` then `build_email()`. Mutation 1 shows that it guards `env.py:50`.
+- [x] `IndexError` no longer escapes. `message.py:28` catches `(ValueError, IndexError)`, and `a@` is in the test table (`test_bad_recipient_raises`, `tests/test_message.py:73`).
+- [x] Display name rejected. `message.py:22` has the check, two tests cover it, and Mutation 2 proves they guard it.
+- [ ] "Accept only one plain address" (impl-log Attempt 2; appsec fix intent): FAILED, see Issue 1.
+- [x] Valid plain address still works. `test_valid_recipient_ok` (`tests/test_message.py:80`) plus the probe above.
+- [x] `_resolve()` removed (`app/registry/model.py`, −9 lines). mypy and ruff are clean, so nothing referenced it.
+- [x] Template guard. `tests/test_template_guard.py` scans `templates/**/*.j2` and `tests/fixtures/templates/**/*.j2`, asserts the file list is non-empty, and passes.
+
+### Issues
+#### Issue 1 — 🟡 should-fix (blocks this rework item) — recipient validation still lets arbitrary text into `To:`
+- **Where**: `app/render/message.py:19-27`
+- **Expected**: Only one plain address is accepted, and the serialized `To:` equals that addr_spec. This is the point of the appsec 🟡: a caller must not be able to put arbitrary visible text in `To:`.
+- **Actual**: The checks look only at the parsed `addresses[0]`, never at the raw input. Probe on HEAD, showing the `To:` line from `as_bytes()`:
+  - `"a@b.com (comment)"` gives `To: a@b.com (comment)`. RFC 5322 comments survive, so arbitrary visible text is still possible, e.g. `a@b.com (Your account is locked, call …)`.
+  - `"<a@b.com>"` gives `To: <a@b.com>`. Accepted.
+  - `"a@b.com "` gives `To: a@b.=?utf-8?q?com=E2=80=A8?=`. The domain is mangled, yet the `isprintable()` check passes because `addr_spec` hides the U+2028.
+  - `"a@example.com "` (trailing space) is accepted.
+- **Fix instruction**: In `build_email`, add `or to != addrs[0].addr_spec` to the condition at `message.py:19-26`. Add `"a@b.com (comment)"`, `"<a@b.com>"` and `"a@b.com "` to the `test_bad_recipient_raises` parametrize list. Reviewer trial in the scratch copy: with that one line, all 121 tests pass, the five valid addresses above still build, and all four inputs above raise `ValueError("invalid recipient")`. Optionally drop the now-redundant `.isprintable()` check, or keep it as belt-and-braces.
+
+### Rules (CLAUDE.md)
+No violations found. R8: every changed code file is in the plan or in impl-log Attempt 2's `Out-of-plan files` (`tests/test_template_guard.py`). `work/**` changes are loop/board files, and those from the merge are identical to `origin/main`.
+
+### Blockers from review agents
+None from the review agents (appsec Attempt 1 has no 🔴). The appsec 🟡 that this attempt targets is only partly closed (Issue 1).
+
+### Nits (do not block)
+- `a@[127.0.0.1]` (domain literal) is accepted. It is harmless here. Let MAIL-004's `EmailStr` at the API edge reject it.
+- `tests/test_message.py` imports `GOOD` from `tests.test_compose`. Importing between test modules works, but a shared fixture in `conftest.py` would be cleaner.
+
+### Follow-ups (out of scope)
+- `PlainText` for free-text fields: spaceM debt #86.
+- MAIL-004/006: `EmailStr` at the API edge. R10 allowlist compares `addr_spec.lower()`.

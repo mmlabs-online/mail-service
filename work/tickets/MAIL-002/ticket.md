@@ -2,14 +2,14 @@
 
 | Field | Value |
 |---|---|
-| State | REVIEW |
+| State | REWORK |
 | Priority | P1 |
 | Size | M |
 | Areas | architecture, api, security |
 | Gate | plan-approval |
 | Depends on | MAIL-001 |
 | Needs Ming | — |
-| Attempts | 1 |
+| Attempts | 2 |
 | Created | 2026-12-04 |
 | Claimed by | claude@2026-12-04T14:19:55Z |
 | PR | — |
