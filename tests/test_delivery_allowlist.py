@@ -32,7 +32,6 @@ def test_empty_allowlist_matches_nothing() -> None:
 
 
 async def test_comment_form_matches_envelope() -> None:
-    inner = FakeTransport()
     msg = EmailMessage()
     msg.set_content("x")
     mail = OutboundMail(
@@ -47,7 +46,6 @@ async def test_comment_form_matches_envelope() -> None:
 
     await AllowlistTransport(Spy(), ALLOWLIST).send(mail)
     assert seen == ["a@x.com"]
-    assert inner.calls == []
 
 
 async def test_allowlist_transport_blocks_before_inner() -> None:
