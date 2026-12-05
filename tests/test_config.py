@@ -212,6 +212,9 @@ BAD_CANONICAL_ORIGINS = [
     "https://-a.example.test",
     "https://[::1%25eth0]",
     "https://[nope]",
+    "https://calechip.example.test?",
+    "https://calechip.example.test#",
+    "HTTPS://calechip.example.test",
 ]
 
 
