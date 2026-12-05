@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| State | REVIEW |
+| State | DONE |
 | Priority | P2 |
 | Size | S |
 | Areas | api, security |
@@ -48,3 +48,4 @@ docs/spec-v1.md §5 (IDENTITY_* rows), §9 Python; org-admin-api `app/modules/em
 - 2026-12-04 — claude — BACKLOG; created from the spec §10 plan (spaceM debt issue #82). Gate `plan-approval`: touches High paths (`app/**`).
 - 2026-12-05 — claude — PLANNING (batch 2026-12-05-1); claimed.
 - 2026-12-05 — claude — REVIEW; implemented on `ticket/MAIL-008` (3 commits), `make check` green (422 tests), docker build not run (no daemon). See `impl-log.md`.
+- 2026-12-05 — claude — DONE. Review attempt 2 PASS after 1 rework (parity-guard tests, token hidden from model repr, bypass regression cases). 468 passed; upstream parity byte-identical except two entity spellings. Shared engine (`_subject`, per-layout inline parts) ready for MAIL-007. Follow-ups: spaceM#92, #93, #95. PR https://github.com/mmlabs-online/mail-service/pull/17 waits for Ming (High); merge it before PR #16 (MAIL-009 goldens are regenerated after).
