@@ -337,7 +337,7 @@ async def test_cancelled_error_propagates(h: Harness) -> None:
     with pytest.raises(asyncio.CancelledError):
         await worker
     assert len(t.calls) == 1
-    assert h.status("m1") == "queued"  # not retried, not marked
+    assert h.status("m1") == "dropped"  # not retried; a stray cancel drops the in-flight mail
 
 
 async def test_worker_skips_non_queued_record(h: Harness) -> None:
@@ -351,15 +351,19 @@ async def test_worker_skips_non_queued_record(h: Harness) -> None:
     assert h.status("m1") == "failed"
 
 
-@pytest.mark.parametrize("outcome", ["sent", "failed", "internal", "dropped"])
+@pytest.mark.parametrize("outcome", ["sent", "failed", "internal", "dropped", "suppressed"])
 async def test_outbound_mail_released_after_final_state(h: Harness, outcome: str) -> None:
     script: list[Outcome] = {
         "sent": [None],
         "failed": [_fail("permanent")],
         "internal": [_internal],
         "dropped": ["block"],
+        "suppressed": [None],
     }[outcome]
     d = h.make(FakeTransport(script))
+    if outcome == "suppressed":
+        d = h.make(FakeTransport(script), allowlist=frozenset({"other@example.com"}))
+        d._allowlist = None  # worker path: only the wrapper refuses
     mail = _mail()
     ref = weakref.ref(mail)
     d.submit(mail)
@@ -484,6 +488,29 @@ async def _scenario(h: Harness, name: str) -> list[Dispatcher]:
         "internal": [_internal],
         "shutdown": ["block"],
     }
+    if name in ("suppressed_submit", "suppressed_worker"):
+        t = FakeTransport()
+        d = h.make(t, allowlist=frozenset({"other@example.com"}))
+        if name == "suppressed_submit":
+            assert d.submit(_mail()) == "suppressed"
+        else:
+            d._allowlist = None  # only the wrapper is left
+            d.submit(_mail())
+            d.start()
+            await _settle(d)
+        assert t.calls == []
+        return [d]
+    if name == "stray_cancel":
+        d = h.make(FakeTransport(["block"]))
+        d.submit(_mail())
+        d.submit(_mail("m2"))
+        d.start()
+        await _spin()
+        assert d._worker is not None
+        d._worker.cancel()
+        await _spin()
+        await d.aclose(timeout=0)
+        return [d]
     if name in scripts:
         d = h.make(FakeTransport(scripts[name]))
         d.submit(_mail())
@@ -532,6 +559,9 @@ async def _scenario(h: Harness, name: str) -> list[Dispatcher]:
         "duplicate",
         "too_large",
         "closed",
+        "suppressed_submit",
+        "suppressed_worker",
+        "stray_cancel",
     ],
 )
 async def test_sentinel_never_leaks(
@@ -680,3 +710,142 @@ async def test_aclose_propagates_cancel_while_awaiting_worker(h: Harness) -> Non
     with pytest.raises(asyncio.CancelledError):
         await closer
     assert (h.status("a"), h.status("b")) == ("dropped", "dropped")
+
+
+async def test_suppressed_at_submit(h: Harness, caplog: pytest.LogCaptureFixture) -> None:
+    t = FakeTransport()
+    d = h.make(t, allowlist=frozenset({"other@example.com"}))
+    mail = _mail()
+    assert d.submit(mail) == "suppressed"
+    record = h.store.get("m1")
+    assert record is not None
+    assert (record.status, record.attempts) == ("suppressed", 0)
+    assert d._queue.qsize() == 0
+    assert t.calls == []
+    assert _lines(caplog, "mail_suppressed") == ["mail_suppressed id=m1 type=T_TYPE app=app"]
+    assert mail.message["Message-ID"] is None
+
+
+async def test_suppressed_in_worker(h: Harness, caplog: pytest.LogCaptureFixture) -> None:
+    t = FakeTransport()
+    d = h.make(t, allowlist=frozenset({"other@example.com"}))
+    d._allowlist = None  # bypass the submit check: only the transport wrapper is left
+    assert d.submit(_mail()) == "queued"
+    d.submit(_mail("m2"))
+    d.start()
+    await _settle(d)
+    for mail_id in ("m1", "m2"):
+        record = h.store.get(mail_id)
+        assert record is not None
+        assert (record.status, record.attempts, record.last_error_kind) == ("suppressed", 0, None)
+    assert t.calls == []
+    assert _lines(caplog, "mail_suppressed") == [
+        "mail_suppressed id=m1 type=T_TYPE app=app",
+        "mail_suppressed id=m2 type=T_TYPE app=app",
+    ]
+    assert d._worker is not None
+    assert not d._worker.done()
+
+
+async def test_allowlisted_recipient_is_sent(h: Harness) -> None:
+    t = FakeTransport()
+    d = h.make(t, allowlist=frozenset({ADDRESS.lower()}))
+    assert d.submit(_mail()) == "queued"
+    d.start()
+    await _settle(d)
+    assert h.status("m1") == "sent"
+    assert len(t.calls) == 1
+
+
+async def test_suppressed_check_after_duplicate_and_size(h: Harness) -> None:
+    d = h.make(allowlist=frozenset({"other@example.com"}))
+    assert d.submit(_mail()) == "suppressed"
+    with pytest.raises(ValueError, match="duplicate message id"):
+        d.submit(_mail())
+    with pytest.raises(ValueError, match="message too large"):
+        d.submit(_mail("m3", body=SENTINEL * (100 * 1024)))
+
+
+async def test_stray_cancel_logs_and_drops_in_flight(
+    h: Harness, caplog: pytest.LogCaptureFixture
+) -> None:
+    d = h.make(FakeTransport(["block"]))
+    mail = _mail("m1")
+    ref = weakref.ref(mail)
+    d.submit(mail)
+    queued = _mail("m2")
+    queued_ref = weakref.ref(queued)
+    d.submit(queued)
+    del mail, queued
+    d.start()
+    await _spin()
+    assert d._worker is not None
+    d._worker.cancel()
+    await _spin()
+    gc.collect()
+    (stopped,) = _lines(caplog, "dispatcher_stopped")
+    assert stopped == "dispatcher_stopped exc_type=CancelledError"
+    assert set(KEY_RE.findall(stopped)) <= ALLOWED_KEYS
+    assert (h.status("m1"), h.status("m2")) == ("dropped", "dropped")
+    assert ref() is None
+    assert queued_ref() is None  # the queue is released now, not at shutdown
+    assert _lines(caplog, "mail_dropped") == ["mail_dropped reason=shutdown count=2"]
+    assert d._closing is False
+    assert d._stopped is True
+    assert d._worker is None
+    assert d._in_flight is None
+    with pytest.raises(DispatcherClosed):
+        d.submit(_mail("m3"))
+    await d.aclose(timeout=0)
+    assert _lines(caplog, "mail_dropped") == ["mail_dropped reason=shutdown count=2"]
+    assert SENTINEL not in caplog.text
+
+
+async def test_start_refused_after_stray_cancel(h: Harness) -> None:
+    d = h.make()
+    d.start()
+    await _spin()
+    assert d._worker is not None
+    d._worker.cancel()
+    await _spin()
+    d.start()
+    assert d._worker is None
+
+
+async def test_stray_cancel_during_aclose_drain_drops_in_flight(h: Harness) -> None:
+    d = h.make(FakeTransport(["block"]))
+    d.submit(_mail("m1"))
+    d.start()
+    await _spin()
+    worker = d._worker
+    assert worker is not None
+    closer = asyncio.create_task(d.aclose(timeout=1))
+    await _spin()
+    worker.cancel()  # from outside, while `aclose` is draining
+    await asyncio.wait_for(closer, 5)
+    assert h.status("m1") == "dropped"
+
+
+class _BrokenStore(StatusStore):
+    def update(self, mail_id: str, **changes: Any) -> bool:
+        if changes.get("last_error_kind") == "internal":
+            raise RuntimeError(SENTINEL)
+        return super().update(mail_id, **changes)
+
+
+async def test_bookkeeping_error_does_not_end_worker(
+    h: Harness, caplog: pytest.LogCaptureFixture
+) -> None:
+    h.store = _BrokenStore(now=lambda: NOW)
+    t = FakeTransport([_internal, None])
+    d = h.make(t)
+    d.submit(_mail("a"))
+    d.submit(_mail("b"))
+    d.start()
+    await _settle(d)
+    assert h.status("b") == "sent"
+    assert d._worker is not None
+    assert not d._worker.done()
+    assert d._in_flight is None
+    assert d.submit(_mail("c")) == "queued"
+    assert SENTINEL not in caplog.text
