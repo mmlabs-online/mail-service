@@ -26,6 +26,17 @@ def parse_origin(origin: str) -> OriginKey | None:
     return (parts.scheme, parts.hostname.lower(), port or _DEFAULT_PORTS[parts.scheme])
 
 
+def app_url(origins: Sequence[str]) -> str | None:
+    """The app's canonical URL: the first allowed origin (trailing `/` stripped), or None.
+
+    None when there is no entry or the first one is not a plain origin (fail closed, D3).
+    """
+    if not origins:
+        return None
+    first = origins[0].rstrip("/")
+    return first if parse_origin(first) is not None else None
+
+
 def _walk(model: BaseModel, path: str) -> object:
     value: object = model
     for part in path.split("."):

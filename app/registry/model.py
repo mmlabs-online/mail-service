@@ -3,6 +3,7 @@
 import re
 import types
 import typing
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
@@ -52,6 +53,9 @@ class MailType:
     subject: str  # Jinja source, from code only, never from data
     link_fields: tuple[str, ...] = ()
     priority: Priority = Priority.NORMAL
+    # Values computed from the validated data and the app URL (first `MAIL_APP_ORIGINS` entry);
+    # templates read them as `_computed`. No usable origin -> 503 at compose time.
+    context: Callable[[Any, str], Mapping[str, str]] | None = None
 
 
 @dataclass(frozen=True, slots=True)

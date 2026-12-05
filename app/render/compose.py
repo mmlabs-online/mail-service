@@ -8,13 +8,14 @@ from pydantic import ValidationError
 from app.core.errors import (
     InvalidDataError,
     LinkNotAllowedError,
+    ServiceUnavailableError,
     TypeNotAllowedError,
     UnknownTypeError,
 )
 from app.mail.types import RenderedMail
 from app.registry.model import Registry
 from app.render.assets import inline_parts
-from app.render.links import check_links
+from app.render.links import app_url, check_links
 
 
 def compose(
@@ -42,8 +43,15 @@ def compose(
     bad = check_links(model, mail_type.link_fields, origins.get(mail_type.app, ()))
     if bad:
         raise LinkNotAllowedError([{"field": f, "reason": "origin_not_allowed"} for f in bad])
+    extra: dict[str, Any] | None = None
+    if mail_type.context is not None:
+        url = app_url(origins.get(mail_type.app, ()))
+        if url is None:
+            # Not a data error: calechip must retry, not drop the mail (D3 fail closed).
+            raise ServiceUnavailableError("Mail type is not configured")
+        extra = {"_computed": mail_type.context(model, url)}
     subject, html, text = registry.renderer.render(
-        mail_type, registry.subject_template(type_name), model
+        mail_type, registry.subject_template(type_name), model, extra
     )
     return RenderedMail(
         type=mail_type.name,
