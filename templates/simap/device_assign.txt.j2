@@ -1,0 +1,12 @@
+Hello {{ member_name }},
+
+A device was assigned to you.
+
+Device: {{ device.name }}
+{% if device.code %}Inventory number: {{ device.code }}
+{% endif %}{% if device.type %}Type: {{ device.type }}
+{% endif %}Assigned by: {{ assigned_by }}
+Assigned at: {{ assigned_at.strftime('%Y-%m-%d %H:%M (UTC%:z)') }}
+{% if link %}
+View your devices: {{ link }}
+{% endif %}

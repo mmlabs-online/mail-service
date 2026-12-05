@@ -1,0 +1,8 @@
+Hello An,
+
+A device was assigned to you.
+
+Device: MBP-14 #23
+Assigned by: Binh
+Assigned at: 2026-12-04 02:00 (UTC+00:00)
+

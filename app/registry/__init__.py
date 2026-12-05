@@ -2,10 +2,11 @@
 
 from collections.abc import Sequence
 
+from app.registry import simap as _simap
 from app.registry.model import MailData, MailType, Registry, RegistryError
 from app.render.env import TEMPLATES_DIR, Renderer
 
-ALL_TYPES: tuple[MailType, ...] = ()
+ALL_TYPES: tuple[MailType, ...] = (*_simap.TYPES,)
 
 __all__ = ["ALL_TYPES", "MailData", "MailType", "Registry", "RegistryError", "build_registry"]
 
