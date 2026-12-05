@@ -214,3 +214,19 @@ invalid = [
 json.dump({"valid": valid, "invalid": invalid}, open(sys.argv[1], "w"), ensure_ascii=False, indent=1)
 open(sys.argv[1], "a").write("\n")
 ```
+
+## Attempt 1 rework — 2026-12-05 (MAIL-007a)
+
+| Issue | Commit | Change | Tests |
+|---|---|---|---|
+| Review 1 (blocker) + security F2: `Identifier` hardening (D10) | `19e51df` | `app/mail/identifier.py`: marker has its own after-mode core-schema validator (ASCII only, no non-printable or whitespace char, second `re.fullmatch` against the field pattern; fixed error `identifier_invalid`, never the value). The walker still refuses foreign before/plain/wrap validators (the marker's validator is an after validator, so no exemption was needed). `app/registry/model.py::_check_identifier` also refuses a pattern with `\|`, with `(?` not followed by `:`, or ending in `\$`. | `test_identifier.py`: params `alternation`, `inline_flag`, `escaped_dollar`; `test_identifier_value_must_be_ascii`; `test_identifier_loose_class_still_refuses_space_and_newline` (`^[^x]+$`); `test_identifier_error_never_holds_the_value` (the existing `test_422_details_have_no_values` covers `details` for `org_code` and `event.id`). |
+| Security F1: canonical origins | `d7d13d6` | `app/render/links.py::parse_origin` refuses non-ASCII, whitespace or control chars, a host that is not an ASCII DNS name or bracketed IP (IPv6 zone ids refused), port 0 or an empty port, and any origin that differs from `scheme://netloc` after `urlsplit`. `app_url` now serialises the parsed key (lowercase host, `:port` only when non-default; one trailing `/` tolerated as before). `app/core/config.py` untouched (the gate already calls `parse_origin`). | Shared list `BAD_CANONICAL_ORIGINS` (every string in F1's table, plus port 65536, empty port, leading-dash host, bad IPv6) used in `test_config.py::test_app_origins_bad_origin_rejected` and `test_render_context.py::test_app_url`; new canonicalisation cases (`CALECHIP.Example.test:443` becomes `https://calechip.example.test`, non-default port kept, IPv6 literal, `//` refused); `test_app_origins_canonicalisable_forms_accepted`. |
+| Review 3: length caps untested | `6e59b88` | tests only | `test_calechip_types.py::test_length_caps_422` (4 params: recipient 200, actor 200, event.name 500, event.location 500; `cap` renders, `cap+1` gives 422 with the matching `data.…` path). |
+| Review 2: `extra` key collisions | `08d94fe` | `app/render/env.py::Renderer.render` raises `ValueError("extra keys collide: [...]")` (names only) when an `extra` key equals a data key, `_subject` or `_content_template`; `body = {**extra, "_subject": line}`. | `test_render_context.py::test_extra_key_collision_refused` (3 params). |
+| Review 4: vacuous test | `08d94fe` | tests only | `test_computed_not_in_subject` now also composes a `CALECHIP_LEAKY` fake type (`subject="Hi {{ _computed.link }}"`) and expects `jinja2.exceptions.UndefinedError`. |
+| Nits | `19e51df` | One-line comment in `_check_identifier` on why the PlainText check is belt and braces. | n/a |
+
+- Test rename: the plan's `test_ts_rejects_we_reject` is implemented as `test_we_reject_what_ts_rejects` (it covers all 15 invalid cases, not only the TS-rejected ones). Kept on purpose, as the review allows.
+- Goldens: unchanged (no output changed). No out-of-plan files.
+- Deviation: the marker reads the field pattern from the string core schema built so far; if `IDENTIFIER` is placed before `StringConstraints` in `Annotated`, the second full match is skipped (the ASCII and whitespace checks still run, and the walker still requires the pattern).
+- Checks: `make check` exit 0. ruff "All checks passed!", format clean, mypy "Success: no issues found", pytest **808 passed, 1 xfailed** (was 755 passed, 1 xfailed).

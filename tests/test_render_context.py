@@ -131,7 +131,7 @@ def test_computed_not_in_subject(ctx_registry: Registry) -> None:
 
 @pytest.mark.parametrize("key", ["_subject", "_content_template", "name"])
 def test_extra_key_collision_refused(ctx_registry: Registry, key: str) -> None:
-    renderer = ctx_registry._renderer  # noqa: SLF001
+    renderer = ctx_registry._renderer
     mail_type = ctx_registry.get("CALECHIP_PLAIN")
     assert mail_type is not None
     with pytest.raises(ValueError, match="extra keys collide") as exc:
