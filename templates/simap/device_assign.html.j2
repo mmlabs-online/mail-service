@@ -1,0 +1,9 @@
+<p>Hello {{ member_name }},</p>
+<p>A device was assigned to you.</p>
+<p>Device: {{ device.name }}</p>
+{% if device.code %}<p>Inventory number: {{ device.code }}</p>
+{% endif %}{% if device.type %}<p>Type: {{ device.type }}</p>
+{% endif %}<p>Assigned by: {{ assigned_by }}</p>
+<p>Assigned at: {{ assigned_at.strftime('%Y-%m-%d %H:%M (UTC%:z)') }}</p>
+{% if link %}<p><a href="{{ link }}">View your devices</a></p>
+{% endif -%}

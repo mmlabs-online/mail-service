@@ -30,6 +30,7 @@ ACCEPTED = [
     "9:00",
     "Data: x",
     "a @ b",
+    "a = b?",
     "@handle",
     "hxxp evil[.]com",
     '<script>alert(1)</script> & "quoted"',
@@ -64,6 +65,9 @@ REJECTED = [
     "evil\u180b.com",  # Mongolian free variation selector
     "evil.c\ufe0fom",
     "evil.c\u0336om",  # combining long stroke overlay
+    "=?utf-8?q?evil=2Eexample?=",
+    "=?utf-8?b?AA==?=",
+    "Laptop =?utf-8?q?x?= 1",
     "skype:someone",
     "callto:123",
     "intent://x",
