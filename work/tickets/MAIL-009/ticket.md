@@ -2,17 +2,17 @@
 
 | Field | Value |
 |---|---|
-| State | REVIEW |
+| State | REWORK |
 | Priority | P2 |
 | Size | S |
 | Areas | api |
 | Gate | plan-approval |
 | Depends on | MAIL-002b |
 | Needs Ming | — |
-| Attempts | 0 |
+| Attempts | 1 |
 | Created | 2026-12-04 |
 | Claimed by | claude@2026-12-05T03:05:03Z |
-| PR | — |
+| PR | https://github.com/mmlabs-online/mail-service/pull/16 |
 
 ## Goal
 simap can tell a member that a device was assigned to them.
