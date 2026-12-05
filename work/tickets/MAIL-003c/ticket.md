@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| State | IN_PROGRESS |
+| State | REVIEW |
 | Priority | P1 |
 | Size | S |
 | Areas | architecture, security |
@@ -53,3 +53,4 @@ Split approved by Ming (2026-12-04, batch 2026-12-04-2 Q12). The design is in th
 - 2026-12-05 — claude — PLANNING (batch 2026-12-05-1, ticket 4); claimed.
 - 2026-12-05 — claude — Plan approved by Ming (Q27–Q34 defaults; D11; debt spaceM#97 for MAIL_FROM). IMPLEMENT.
 - 2026-12-05 — claude — Implemented in 5 commits (make check green: 646 passed, 1 xfailed). impl-log.md written. REVIEW.
+- 2026-12-05 — claude — Attempt 1 rework done (review issues 1-4, security 🟢-1, nits; make check green: 648 passed, 1 xfailed). REVIEW.

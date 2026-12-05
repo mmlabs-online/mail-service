@@ -46,3 +46,32 @@ None.
 ### Scope self-check
 - Could the diff be smaller? No; about 220 app lines changed, the rest is tests.
 - Diff size: +822 / -21 lines in total vs `09e6e54` (app: +219 / -14).
+
+## Attempt 1 rework
+
+| Item | Commit | Tests |
+|---|---|---|
+| Issue 1: validator ASCII check pinned | 8ca1490 | `test_allowlist_bad_entry_refused[non_ascii_domain]`, `[non_ascii_comment]` (`a@exämple.com`, `a(é)@example.com`) |
+| Issue 2: asyncio handler restore order-independent | 11513d6 | `test_asyncio_handler_logs_type_only`: unique `marker` handler installed first, asserted restored after exit, original restored in `finally` |
+| Issue 3: case-insensitive sentinel in production refusal | 8ca1490 | `test_allowlist_refused_in_production`, `test_import_fails_production_with_allowlist` |
+| Issue 4: `stray_cancel` sentinel row | 4396274 | `test_sentinel_never_leaks[stray_cancel]` (block, cancel the worker, `aclose(timeout=0)`) |
+| Security 🟢-1: stray cancel drains the queue | 4396274 | `test_stray_cancel_logs_and_drops_in_flight` extended (below) |
+| Nits: `start()` inside lifespan `try`; `isinstance(r.exc_info, tuple)` guard | 11513d6 | existing tests |
+| Nits: dead `inner` lines removed; `KEY_RE` on the captured line; duplicate `test_staging_gmail_requires_allowlist` removed | 475e10b, 4396274, 8ca1490 | n/a |
+
+### Adaptation from security review (🟢-1, approved by the orchestrator)
+In `_on_worker_done`'s stray-cancel branch, `_drop(ref[0])` became `_drop_all(ref[0] if ref else None)`. Queued mails now end `dropped` and are released at once, with one `mail_dropped reason=shutdown count=N` line (reason allowed by D7). `_closing` stays false, `_stopped` true. A later `aclose()` finds nothing `queued`, so it logs no second drop line. The test asserts: both mails `dropped`, both weakrefs dead, exactly one `mail_dropped ... count=2` line before and after `aclose`.
+
+### Mutation confirmations (throwaway copy of HEAD, full suite)
+- M2b (no `isascii()`): killed by `test_allowlist_bad_entry_refused[non_ascii_domain]`.
+- M2c (`isascii()` on the parsed value): killed by `[non_ascii_comment]`.
+- M25b (handler not restored): killed by `test_asyncio_handler_logs_type_only` in the full suite (422 passed before it failed, so earlier tests had run).
+- X17 (production message includes the entries): killed by `test_allowlist_refused_in_production`.
+- Extra: stray branch back to `_drop` only: killed by `test_stray_cancel_logs_and_drops_in_flight`.
+- X27 (restore ordering) still not pinned; nit only.
+
+### Checks
+- `make check` exit 0: ruff clean, format clean, mypy clean, `648 passed, 1 xfailed` (646 + 2 bad-entry rows + `stray_cancel` row - 1 removed duplicate).
+
+### Out-of-plan files
+None.
