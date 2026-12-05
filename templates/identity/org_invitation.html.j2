@@ -1,0 +1,7 @@
+{%- from "identity/_card.html.j2" import frame, h1, p -%}
+{%- set _mail.preheader = "You're invited to join an organization on " ~ app_name ~ "." -%}
+{%- set icon %}&#128587;{% endset -%}
+{%- set copy %}{% call h1() %}You're invited{% endcall %}{% call p() %}Hello,{% endcall %}{% call p() %}You have been invited to join the organization{% if org_name %} <strong style="color:#1A2442;">&ldquo;{{ org_name }}&rdquo;</strong>{% endif %} on <strong style="color:#1A2442;">{{ app_name }}</strong>. Sign in with this exact email address, then click the button below to accept.{% endcall %}{% endset -%}
+{%- set note %}The link works once and will expire.{% endset -%}
+{%- set ignore %}If you do not know about this invitation, you can ignore this email.{% endset -%}
+{{- frame("#FFF1CF", "#F2B233", link, "Accept invitation", icon, copy, note, ignore) -}}

@@ -1,0 +1,7 @@
+{%- from "identity/_card.html.j2" import frame, h1, p -%}
+{%- set _mail.preheader = "Verify your email to start using mmlabs apps." -%}
+{%- set icon %}&#9993;&#65039;{% endset -%}
+{%- set copy %}{% call h1() %}Verify your email{% endcall %}{% call p() %}Hello,{% endcall %}{% call p() %}Click the button below to verify the email address of your mmlabs account.{% endcall %}{% endset -%}
+{%- set note %}The link works once and expires in 24 hours.{% endset -%}
+{%- set ignore %}If you did not create an mmlabs account, you can ignore this email.{% endset -%}
+{{- frame("#D5F3E6", "#4CC39A", link, "Verify email", icon, copy, note, ignore) -}}

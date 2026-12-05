@@ -1,0 +1,9 @@
+Hello,
+
+You have been invited to join an organization "Công ty Ánh Dương" on Stoktok & <Co>. Sign in with this exact email address, then open the link below to accept. The link works once and will expire.
+
+https://admin.example.test/accept-invitation#token=test-token-not-real-00000000000000000000000
+
+If you do not know about this invitation, you can ignore this email.
+
+mmlabs
