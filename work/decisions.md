@@ -30,3 +30,9 @@ In staging, `MAIL_RECIPIENT_ALLOWLIST` must be non-empty for any transport excep
 
 ## D8 — No error tracker in v1 (2026-12-04, Ming, batch 2026-12-04-2 Q22)
 No Sentry-like error tracker in v1. Any tracker added later must disable local-variable capture and default PII (`include_local_variables=False`, `send_default_pii=False`): traceback frames hold the rendered message and the recipient (R1).
+
+## D9 — Origin set for IDENTITY_* links (2026-12-05, Ming, batch 2026-12-05-1 Q2)
+IDENTITY_* links point at the app the user came from (org-admin-api ADR-0007 §2), so `MAIL_APP_ORIGINS["admin"]` holds the union of the registered origins of every app that serves `/verify-email`, `/reset-password` and `/accept-invitation`, maintained by the deployer until MAIL-006 sources it from org-admin-api as all active apps' origins. No wildcard and no allow-any-origin mode. Until it is set, identity mail fails closed (D3). Token links are strict: one fixed path per type, no query or userinfo, fragment exactly `token=[A-Za-z0-9_-]{43}` (Q1). Follow-ups: spaceM#93.
+
+## D10 — `Identifier` leaf type (addendum to D5) (2026-12-05, Ming, batch 2026-12-05-1 Q25)
+Machine identifiers that are not free text (calechip `org_code`, `event.id`, `guest_token`) use a new leaf type `Identifier`: ASCII only, an anchored full-match pattern and `max_length` are both required, no NFKC and no whitespace stripping. The registry walker refuses an `Identifier` without a pattern. `PlainText` stays the only free-text type. An after-mode `model_validator` that only compares fields (e.g. `end_date >= start_date`) is allowed under D5 (Q26).
