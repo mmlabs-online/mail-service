@@ -174,13 +174,21 @@ def test_log_formatter_strips_exc_info() -> None:
 async def test_asyncio_handler_logs_type_only(caplog: pytest.LogCaptureFixture) -> None:
     caplog.set_level(logging.INFO, logger="app.main")
     loop = asyncio.get_running_loop()
-    previous = loop.get_exception_handler()
-    async with running_app(transport=FakeTransport()):
-        loop.call_exception_handler(
-            {"message": SENTINEL, "exception": RuntimeError(SENTINEL)},
-        )
+    original = loop.get_exception_handler()  # the session loop may carry a leftover handler
+
+    def marker(lp: asyncio.AbstractEventLoop, ctx: dict[str, Any]) -> None:
+        pass
+
+    loop.set_exception_handler(marker)
+    try:
+        async with running_app(transport=FakeTransport()):
+            loop.call_exception_handler(
+                {"message": SENTINEL, "exception": RuntimeError(SENTINEL)},
+            )
+        assert loop.get_exception_handler() is marker
+    finally:
+        loop.set_exception_handler(original)
     assert [r.getMessage() for r in caplog.records if r.name == "app.main"] == [
         "asyncio_error exc_type=RuntimeError"
     ]
     assert SENTINEL not in caplog.text
-    assert loop.get_exception_handler() is previous

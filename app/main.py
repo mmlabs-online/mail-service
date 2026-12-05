@@ -40,7 +40,7 @@ class _SafeFormatter(logging.Formatter):
 
     def format(self, record: logging.LogRecord) -> str:
         r = copy.copy(record)  # the original record keeps its `exc_info` for other handlers
-        exc = r.exc_info[1] if r.exc_info else None
+        exc = r.exc_info[1] if isinstance(r.exc_info, tuple) else None
         name = type(exc).__qualname__ if exc is not None else None
         r.exc_info = r.exc_text = r.stack_info = None
         text = super().format(r)
@@ -76,8 +76,8 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     loop = asyncio.get_running_loop()
     previous = loop.get_exception_handler()
     loop.set_exception_handler(_asyncio_exception_handler)
-    dispatcher.start()
     try:
+        dispatcher.start()
         yield
     finally:
         try:
