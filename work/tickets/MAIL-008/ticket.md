@@ -2,17 +2,17 @@
 
 | Field | Value |
 |---|---|
-| State | REVIEW |
+| State | REWORK |
 | Priority | P2 |
 | Size | S |
 | Areas | api, security |
 | Gate | plan-approval |
 | Depends on | MAIL-002b |
 | Needs Ming | — |
-| Attempts | 0 |
+| Attempts | 1 |
 | Created | 2026-12-04 |
 | Claimed by | claude@2026-12-05T03:05:03Z |
-| PR | — |
+| PR | https://github.com/mmlabs-online/mail-service/pull/17 |
 
 ## Goal
 Verify, reset and invitation mails render from mail-service as org-admin-api renders them today (USR-44 style).
