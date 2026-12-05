@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| State | BACKLOG |
+| State | PLANNING |
 | Priority | P2 |
 | Size | M |
 | Areas | api, security |
@@ -11,7 +11,7 @@
 | Needs Ming | — |
 | Attempts | 0 |
 | Created | 2026-12-04 |
-| Claimed by | — |
+| Claimed by | claude@2026-12-05T03:05:03Z |
 | PR | — |
 
 ## Goal
@@ -47,3 +47,4 @@ docs/spec-v1.md §5 (CALECHIP_* rows), §9 calechip; calechip `supabase/function
 
 ## Handoff
 - 2026-12-04 — claude — BACKLOG; created from the spec §10 plan (spaceM debt issue #82). Gate `plan-approval`: touches High paths (`app/**`).
+- 2026-12-05 — claude — PLANNING (batch 2026-12-05-1); claimed.
