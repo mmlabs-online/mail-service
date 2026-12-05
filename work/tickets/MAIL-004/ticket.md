@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| State | BACKLOG |
+| State | PLANNING |
 | Priority | P1 |
 | Size | M |
 | Areas | api, security |
@@ -11,7 +11,7 @@
 | Needs Ming | — |
 | Attempts | 0 |
 | Created | 2026-12-04 |
-| Claimed by | — |
+| Claimed by | claude@2026-12-05T11:11:48Z |
 | PR | — |
 
 ## Goal
@@ -57,3 +57,4 @@ docs/spec-v1.md §6.1, §6.2, §7.2; decisions M8, M11, M13 (one recipient).
 
 ## Handoff
 - 2026-12-04 — claude — BACKLOG; created from the spec §10 plan (spaceM debt issue #82). Gate `plan-approval`: touches High paths (`app/**`).
+- 2026-12-05 — claude — PLANNING (batch 2026-12-05-1, ticket 6); claimed.
