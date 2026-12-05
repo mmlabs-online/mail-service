@@ -1,0 +1,17 @@
+{
+ "blank_recipient_name": "rejected",
+ "blank_actor_name": "rejected",
+ "blank_event_name": "rejected",
+ "date_feb_30": "rejected",
+ "date_slashes": "rejected",
+ "end_before_start": "rejected",
+ "org_code_uppercase": "rejected",
+ "org_code_slash": "rejected",
+ "org_code_trailing_dash": "rejected",
+ "missing_event": "rejected",
+ "location_number": "rejected",
+ "id_not_uuid": "accepted",
+ "location_domain": "accepted",
+ "name_with_domain": "accepted",
+ "location_meeting_link": "accepted"
+}

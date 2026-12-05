@@ -2,12 +2,13 @@
 
 from collections.abc import Sequence
 
+from app.registry import calechip as _calechip
 from app.registry import identity
 from app.registry import simap as _simap
 from app.registry.model import MailData, MailType, Registry, RegistryError
 from app.render.env import TEMPLATES_DIR, Renderer
 
-ALL_TYPES: tuple[MailType, ...] = (*identity.TYPES, *_simap.TYPES)
+ALL_TYPES: tuple[MailType, ...] = (*identity.TYPES, *_simap.TYPES, *_calechip.TYPES)
 
 __all__ = ["ALL_TYPES", "MailData", "MailType", "Registry", "RegistryError", "build_registry"]
 

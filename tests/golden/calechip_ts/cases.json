@@ -1,0 +1,493 @@
+{
+ "valid": [
+  {
+   "name": "event_created_baseline",
+   "kind": "event_created",
+   "data": {
+    "recipient_name": "Nguyễn Thị Ánh",
+    "actor_name": "Trần Văn Bình",
+    "org_code": "acme-test",
+    "event": {
+     "id": "00000000-0000-4000-8000-000000000001",
+     "name": "Họp nhóm quý 4",
+     "start_date": "2026-10-12",
+     "end_date": "2026-10-12",
+     "location": "Phòng 3.1, Quận 1, Hồ Chí Minh"
+    }
+   }
+  },
+  {
+   "name": "event_invited_baseline",
+   "kind": "event_invited",
+   "data": {
+    "recipient_name": "Nguyễn Thị Ánh",
+    "actor_name": "Trần Văn Bình",
+    "org_code": "acme-test",
+    "event": {
+     "id": "00000000-0000-4000-8000-000000000002",
+     "name": "Họp nhóm quý 4",
+     "start_date": "2026-10-12",
+     "end_date": "2026-10-12",
+     "location": "Phòng 3.1, Quận 1, Hồ Chí Minh"
+    }
+   }
+  },
+  {
+   "name": "attendance_approved_baseline",
+   "kind": "attendance_approved",
+   "data": {
+    "recipient_name": "Nguyễn Thị Ánh",
+    "actor_name": "Trần Văn Bình",
+    "org_code": "acme-test",
+    "event": {
+     "id": "00000000-0000-4000-8000-000000000003",
+     "name": "Họp nhóm quý 4",
+     "start_date": "2026-10-12",
+     "end_date": "2026-10-12",
+     "location": "Phòng 3.1, Quận 1, Hồ Chí Minh"
+    }
+   }
+  },
+  {
+   "name": "attendance_rejected_baseline",
+   "kind": "attendance_rejected",
+   "data": {
+    "recipient_name": "Nguyễn Thị Ánh",
+    "actor_name": "Trần Văn Bình",
+    "org_code": "acme-test",
+    "event": {
+     "id": "00000000-0000-4000-8000-000000000004",
+     "name": "Họp nhóm quý 4",
+     "start_date": "2026-10-12",
+     "end_date": "2026-10-12",
+     "location": "Phòng 3.1, Quận 1, Hồ Chí Minh"
+    }
+   }
+  },
+  {
+   "name": "attendance_removed_baseline",
+   "kind": "attendance_removed",
+   "data": {
+    "recipient_name": "Nguyễn Thị Ánh",
+    "actor_name": "Trần Văn Bình",
+    "org_code": "acme-test",
+    "event": {
+     "id": "00000000-0000-4000-8000-000000000005",
+     "name": "Họp nhóm quý 4",
+     "start_date": "2026-10-12",
+     "end_date": "2026-10-12",
+     "location": "Phòng 3.1, Quận 1, Hồ Chí Minh"
+    }
+   }
+  },
+  {
+   "name": "created_range_same_month",
+   "kind": "event_created",
+   "data": {
+    "recipient_name": "Nguyễn Thị Ánh",
+    "actor_name": "Trần Văn Bình",
+    "org_code": "acme-test",
+    "event": {
+     "id": "00000000-0000-4000-8000-000000000006",
+     "name": "Họp nhóm quý 4",
+     "start_date": "2026-10-12",
+     "end_date": "2026-10-14",
+     "location": "Phòng 3.1, Quận 1, Hồ Chí Minh"
+    }
+   }
+  },
+  {
+   "name": "created_range_cross_month",
+   "kind": "event_created",
+   "data": {
+    "recipient_name": "Nguyễn Thị Ánh",
+    "actor_name": "Trần Văn Bình",
+    "org_code": "acme-test",
+    "event": {
+     "id": "00000000-0000-4000-8000-000000000007",
+     "name": "Họp nhóm quý 4",
+     "start_date": "2026-10-30",
+     "end_date": "2026-11-02",
+     "location": "Phòng 3.1, Quận 1, Hồ Chí Minh"
+    }
+   }
+  },
+  {
+   "name": "created_range_cross_year",
+   "kind": "event_created",
+   "data": {
+    "recipient_name": "Nguyễn Thị Ánh",
+    "actor_name": "Trần Văn Bình",
+    "org_code": "acme-test",
+    "event": {
+     "id": "00000000-0000-4000-8000-000000000008",
+     "name": "Họp nhóm quý 4",
+     "start_date": "2026-12-30",
+     "end_date": "2027-01-02",
+     "location": "Phòng 3.1, Quận 1, Hồ Chí Minh"
+    }
+   }
+  },
+  {
+   "name": "created_no_org",
+   "kind": "event_created",
+   "data": {
+    "recipient_name": "Nguyễn Thị Ánh",
+    "actor_name": "Trần Văn Bình",
+    "event": {
+     "id": "00000000-0000-4000-8000-000000000009",
+     "name": "Họp nhóm quý 4",
+     "start_date": "2026-10-12",
+     "end_date": "2026-10-12",
+     "location": "Phòng 3.1, Quận 1, Hồ Chí Minh"
+    }
+   }
+  },
+  {
+   "name": "created_org_null",
+   "kind": "event_created",
+   "data": {
+    "recipient_name": "Nguyễn Thị Ánh",
+    "actor_name": "Trần Văn Bình",
+    "org_code": null,
+    "event": {
+     "id": "00000000-0000-4000-8000-000000000010",
+     "name": "Họp nhóm quý 4",
+     "start_date": "2026-10-12",
+     "end_date": "2026-10-12",
+     "location": "Phòng 3.1, Quận 1, Hồ Chí Minh"
+    }
+   }
+  },
+  {
+   "name": "created_location_null",
+   "kind": "event_created",
+   "data": {
+    "recipient_name": "Nguyễn Thị Ánh",
+    "actor_name": "Trần Văn Bình",
+    "org_code": "acme-test",
+    "event": {
+     "id": "00000000-0000-4000-8000-000000000011",
+     "name": "Họp nhóm quý 4",
+     "start_date": "2026-10-12",
+     "end_date": "2026-10-12",
+     "location": null
+    }
+   }
+  },
+  {
+   "name": "created_location_blank",
+   "kind": "event_created",
+   "data": {
+    "recipient_name": "Nguyễn Thị Ánh",
+    "actor_name": "Trần Văn Bình",
+    "org_code": "acme-test",
+    "event": {
+     "id": "00000000-0000-4000-8000-000000000012",
+     "name": "Họp nhóm quý 4",
+     "start_date": "2026-10-12",
+     "end_date": "2026-10-12",
+     "location": "   "
+    }
+   }
+  },
+  {
+   "name": "created_location_absent",
+   "kind": "event_created",
+   "data": {
+    "recipient_name": "Nguyễn Thị Ánh",
+    "actor_name": "Trần Văn Bình",
+    "org_code": "acme-test",
+    "event": {
+     "id": "00000000-0000-4000-8000-000000000013",
+     "name": "Họp nhóm quý 4",
+     "start_date": "2026-10-12",
+     "end_date": "2026-10-12"
+    }
+   }
+  },
+  {
+   "name": "created_escaping",
+   "kind": "event_created",
+   "data": {
+    "recipient_name": "<b>x</b> & \"q\" 'a'",
+    "actor_name": "<i>y</i> & \"r\" 'b'",
+    "org_code": "acme-test",
+    "event": {
+     "id": "00000000-0000-4000-8000-000000000014",
+     "name": "<b>x</b> & \"q\" 'a'",
+     "start_date": "2026-10-12",
+     "end_date": "2026-10-12",
+     "location": "<u>z</u> & \"s\" 'c'"
+    }
+   }
+  },
+  {
+   "name": "created_sunday_single",
+   "kind": "event_created",
+   "data": {
+    "recipient_name": "Nguyễn Thị Ánh",
+    "actor_name": "Trần Văn Bình",
+    "org_code": "acme-test",
+    "event": {
+     "id": "00000000-0000-4000-8000-000000000015",
+     "name": "Họp nhóm quý 4",
+     "start_date": "2026-12-06",
+     "end_date": "2026-12-06",
+     "location": "Phòng 3.1, Quận 1, Hồ Chí Minh"
+    }
+   }
+  },
+  {
+   "name": "invited_range_org_null",
+   "kind": "event_invited",
+   "data": {
+    "recipient_name": "Nguyễn Thị Ánh",
+    "actor_name": "Trần Văn Bình",
+    "org_code": null,
+    "event": {
+     "id": "00000000-0000-4000-8000-000000000016",
+     "name": "Họp nhóm quý 4",
+     "start_date": "2026-10-12",
+     "end_date": "2026-10-14",
+     "location": "Phòng 3.1, Quận 1, Hồ Chí Minh"
+    }
+   }
+  }
+ ],
+ "invalid": [
+  {
+   "name": "blank_recipient_name",
+   "kind": "event_created",
+   "data": {
+    "recipient_name": "   ",
+    "actor_name": "Trần Văn Bình",
+    "org_code": "acme-test",
+    "event": {
+     "id": "00000000-0000-4000-8000-000000000020",
+     "name": "Họp nhóm quý 4",
+     "start_date": "2026-10-12",
+     "end_date": "2026-10-12",
+     "location": "Phòng 3.1, Quận 1, Hồ Chí Minh"
+    }
+   }
+  },
+  {
+   "name": "blank_actor_name",
+   "kind": "event_created",
+   "data": {
+    "recipient_name": "Nguyễn Thị Ánh",
+    "actor_name": "",
+    "org_code": "acme-test",
+    "event": {
+     "id": "00000000-0000-4000-8000-000000000021",
+     "name": "Họp nhóm quý 4",
+     "start_date": "2026-10-12",
+     "end_date": "2026-10-12",
+     "location": "Phòng 3.1, Quận 1, Hồ Chí Minh"
+    }
+   }
+  },
+  {
+   "name": "blank_event_name",
+   "kind": "event_created",
+   "data": {
+    "recipient_name": "Nguyễn Thị Ánh",
+    "actor_name": "Trần Văn Bình",
+    "org_code": "acme-test",
+    "event": {
+     "id": "00000000-0000-4000-8000-000000000022",
+     "name": "  ",
+     "start_date": "2026-10-12",
+     "end_date": "2026-10-12",
+     "location": "Phòng 3.1, Quận 1, Hồ Chí Minh"
+    }
+   }
+  },
+  {
+   "name": "date_feb_30",
+   "kind": "event_created",
+   "data": {
+    "recipient_name": "Nguyễn Thị Ánh",
+    "actor_name": "Trần Văn Bình",
+    "org_code": "acme-test",
+    "event": {
+     "id": "00000000-0000-4000-8000-000000000023",
+     "name": "Họp nhóm quý 4",
+     "start_date": "2026-02-30",
+     "end_date": "2026-02-30",
+     "location": "Phòng 3.1, Quận 1, Hồ Chí Minh"
+    }
+   }
+  },
+  {
+   "name": "date_slashes",
+   "kind": "event_created",
+   "data": {
+    "recipient_name": "Nguyễn Thị Ánh",
+    "actor_name": "Trần Văn Bình",
+    "org_code": "acme-test",
+    "event": {
+     "id": "00000000-0000-4000-8000-000000000024",
+     "name": "Họp nhóm quý 4",
+     "start_date": "2026/12/01",
+     "end_date": "2026/12/01",
+     "location": "Phòng 3.1, Quận 1, Hồ Chí Minh"
+    }
+   }
+  },
+  {
+   "name": "end_before_start",
+   "kind": "event_created",
+   "data": {
+    "recipient_name": "Nguyễn Thị Ánh",
+    "actor_name": "Trần Văn Bình",
+    "org_code": "acme-test",
+    "event": {
+     "id": "00000000-0000-4000-8000-000000000025",
+     "name": "Họp nhóm quý 4",
+     "start_date": "2026-10-14",
+     "end_date": "2026-10-12",
+     "location": "Phòng 3.1, Quận 1, Hồ Chí Minh"
+    }
+   }
+  },
+  {
+   "name": "org_code_uppercase",
+   "kind": "event_created",
+   "data": {
+    "recipient_name": "Nguyễn Thị Ánh",
+    "actor_name": "Trần Văn Bình",
+    "org_code": "Acme",
+    "event": {
+     "id": "00000000-0000-4000-8000-000000000026",
+     "name": "Họp nhóm quý 4",
+     "start_date": "2026-10-12",
+     "end_date": "2026-10-12",
+     "location": "Phòng 3.1, Quận 1, Hồ Chí Minh"
+    }
+   }
+  },
+  {
+   "name": "org_code_slash",
+   "kind": "event_created",
+   "data": {
+    "recipient_name": "Nguyễn Thị Ánh",
+    "actor_name": "Trần Văn Bình",
+    "org_code": "a/b",
+    "event": {
+     "id": "00000000-0000-4000-8000-000000000027",
+     "name": "Họp nhóm quý 4",
+     "start_date": "2026-10-12",
+     "end_date": "2026-10-12",
+     "location": "Phòng 3.1, Quận 1, Hồ Chí Minh"
+    }
+   }
+  },
+  {
+   "name": "org_code_trailing_dash",
+   "kind": "event_created",
+   "data": {
+    "recipient_name": "Nguyễn Thị Ánh",
+    "actor_name": "Trần Văn Bình",
+    "org_code": "acme-",
+    "event": {
+     "id": "00000000-0000-4000-8000-000000000028",
+     "name": "Họp nhóm quý 4",
+     "start_date": "2026-10-12",
+     "end_date": "2026-10-12",
+     "location": "Phòng 3.1, Quận 1, Hồ Chí Minh"
+    }
+   }
+  },
+  {
+   "name": "missing_event",
+   "kind": "event_created",
+   "data": {
+    "recipient_name": "Nguyễn Thị Ánh",
+    "actor_name": "Trần Văn Bình",
+    "org_code": "acme-test"
+   }
+  },
+  {
+   "name": "location_number",
+   "kind": "event_created",
+   "data": {
+    "recipient_name": "Nguyễn Thị Ánh",
+    "actor_name": "Trần Văn Bình",
+    "org_code": "acme-test",
+    "event": {
+     "id": "00000000-0000-4000-8000-000000000030",
+     "name": "Họp nhóm quý 4",
+     "start_date": "2026-10-12",
+     "end_date": "2026-10-12",
+     "location": 123
+    }
+   }
+  },
+  {
+   "name": "id_not_uuid",
+   "kind": "event_created",
+   "data": {
+    "recipient_name": "Nguyễn Thị Ánh",
+    "actor_name": "Trần Văn Bình",
+    "org_code": "acme-test",
+    "event": {
+     "id": "42",
+     "name": "Họp nhóm quý 4",
+     "start_date": "2026-10-12",
+     "end_date": "2026-10-12",
+     "location": "Phòng 3.1, Quận 1, Hồ Chí Minh"
+    }
+   }
+  },
+  {
+   "name": "location_domain",
+   "kind": "event_created",
+   "data": {
+    "recipient_name": "Nguyễn Thị Ánh",
+    "actor_name": "Trần Văn Bình",
+    "org_code": "acme-test",
+    "event": {
+     "id": "00000000-0000-4000-8000-000000000032",
+     "name": "Họp nhóm quý 4",
+     "start_date": "2026-10-12",
+     "end_date": "2026-10-12",
+     "location": "Q.1, TP.HCM"
+    }
+   }
+  },
+  {
+   "name": "name_with_domain",
+   "kind": "event_created",
+   "data": {
+    "recipient_name": "Nguyễn Thị Ánh",
+    "actor_name": "Trần Văn Bình",
+    "org_code": "acme-test",
+    "event": {
+     "id": "00000000-0000-4000-8000-000000000033",
+     "name": "Node.js meetup",
+     "start_date": "2026-10-12",
+     "end_date": "2026-10-12",
+     "location": "Phòng 3.1, Quận 1, Hồ Chí Minh"
+    }
+   }
+  },
+  {
+   "name": "location_meeting_link",
+   "kind": "event_created",
+   "data": {
+    "recipient_name": "Nguyễn Thị Ánh",
+    "actor_name": "Trần Văn Bình",
+    "org_code": "acme-test",
+    "event": {
+     "id": "00000000-0000-4000-8000-000000000034",
+     "name": "Họp nhóm quý 4",
+     "start_date": "2026-10-12",
+     "end_date": "2026-10-12",
+     "location": "meet.google.com/abc-defg"
+    }
+   }
+  }
+ ]
+}

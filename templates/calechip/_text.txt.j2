@@ -1,0 +1,24 @@
+{#- Plain-text part of the calechip mails (ported from `renderLayout` `textLines`). No trailing newline.
+   The caller block is the two footer lines. -#}
+{%- macro text(greeting, headline, intro, button, event, c) -%}
+{{ greeting }}
+
+{{ headline }}
+{{ intro }}
+
+{{ event.name }}
+{{ c.dates }} ({{ c.weekdays }})
+{% if event.location %}{{ event.location }}
+{% endif %}
+{{ button }}: {{ c.button_url }}
+
+{{ caller() }}
+
+MMLabs: https://mmlabs.online
+CaleChip: {{ c.product_url }}
+{%- endmacro -%}
+
+{%- macro member_footer(profile_url) -%}
+You got this email because you are on CaleChip. Event email can be turned off on your Profile.
+Turn event email off: {{ profile_url }}
+{%- endmacro -%}

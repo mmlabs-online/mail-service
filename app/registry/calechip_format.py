@@ -1,3 +1,4 @@
+# ruff: noqa: RUF001, RUF002  (en dash and look-alike characters are the point here)
 """Pure helpers for the calechip mails (no Jinja): dates, weekdays and links.
 
 Ports `formatEventDates`, `formatEventWeekdays` and the link building of calechip's

@@ -1,3 +1,4 @@
+# ruff: noqa: RUF001  (en dash and look-alike characters are the point here)
 """calechip date and link helpers (ports of `template.ts` `formatEventDates` and friends)."""
 
 import json
