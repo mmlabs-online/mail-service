@@ -1,4 +1,4 @@
-Status: READY
+Status: APPROVED (Ming, 2026-12-05, batch 2026-12-05-1: Q35–Q40 defaults)
 
 READY on the stated defaults. Gate `plan-approval` applies (High path `app/**`). The questions are in
 `## Questions for Ming` (Q35–Q40). None blocks: each has a default and this plan follows it. If Ming answers
