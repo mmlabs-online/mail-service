@@ -49,3 +49,4 @@ docs/spec-v1.md §5 (`SIMAP_DEVICE_ASSIGN`, draft fields), decisions M9, M13.
 - 2026-12-05 — claude — PLANNING (batch 2026-12-05-1); claimed.
 - 2026-12-05 — claude — IMPLEMENT done (attempt 1); State REVIEW. `make check` green (370 passed, 1 xfailed); docker build not run (no daemon). See impl-log.md. Second of MAIL-008/009 to merge must regenerate the mmlabs-layout goldens.
 - 2026-12-05 — claude — DONE. Review attempt 2 PASS after 1 rework (appsec 🔴 RFC 2047 encoded-words in subject → PlainText rejects `=?`; 🟡 non-empty required fields). 383 passed, 1 xfail (spaceM#91). PR https://github.com/mmlabs-online/mail-service/pull/16 waits for Ming (High). Whichever of MAIL-008/MAIL-009 merges second regenerates the HTML goldens.
+- 2026-12-05 — claude — merged main after PR #17 (MAIL-008); resolved `ALL_TYPES` (identity + simap); regenerated the 2 HTML goldens for the new mmlabs layout (logo, title, card); text and subject goldens unchanged.
