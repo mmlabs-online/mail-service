@@ -1,0 +1,4 @@
+{%- from "calechip/_text.txt.j2" import text -%}
+{%- call text("Hi there,", inviter_name ~ " invited you to " ~ event.name ~ ".", "You're invited — no account needed. Open the event to see the details and who's coming, and register there.", "View & register", event, _computed) -%}
+You got this email because {{ inviter_name }} invited you to an event on CaleChip.
+{%- endcall -%}
