@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| State | BACKLOG |
+| State | PLANNING |
 | Priority | P2 |
 | Size | S |
 | Areas | api |
@@ -11,7 +11,7 @@
 | Needs Ming | — |
 | Attempts | 0 |
 | Created | 2026-12-04 |
-| Claimed by | — |
+| Claimed by | claude@2026-12-05T03:05:03Z |
 | PR | — |
 
 ## Goal
@@ -46,3 +46,4 @@ docs/spec-v1.md §5 (`SIMAP_DEVICE_ASSIGN`, draft fields), decisions M9, M13.
 
 ## Handoff
 - 2026-12-04 — claude — BACKLOG; created from the spec §10 plan (spaceM debt issue #82). Gate `plan-approval`: touches High paths (`app/**`).
+- 2026-12-05 — claude — PLANNING (batch 2026-12-05-1); claimed.
