@@ -1,0 +1,230 @@
+[
+ {
+  "start": "2026-10-11",
+  "end": "2026-10-11",
+  "dates": "11 Oct 2026",
+  "weekdays": "Sunday"
+ },
+ {
+  "start": "2026-10-12",
+  "end": "2026-10-12",
+  "dates": "12 Oct 2026",
+  "weekdays": "Monday"
+ },
+ {
+  "start": "2026-10-13",
+  "end": "2026-10-13",
+  "dates": "13 Oct 2026",
+  "weekdays": "Tuesday"
+ },
+ {
+  "start": "2026-10-14",
+  "end": "2026-10-14",
+  "dates": "14 Oct 2026",
+  "weekdays": "Wednesday"
+ },
+ {
+  "start": "2026-10-15",
+  "end": "2026-10-15",
+  "dates": "15 Oct 2026",
+  "weekdays": "Thursday"
+ },
+ {
+  "start": "2026-10-16",
+  "end": "2026-10-16",
+  "dates": "16 Oct 2026",
+  "weekdays": "Friday"
+ },
+ {
+  "start": "2026-10-17",
+  "end": "2026-10-17",
+  "dates": "17 Oct 2026",
+  "weekdays": "Saturday"
+ },
+ {
+  "start": "2026-10-11",
+  "end": "2026-10-14",
+  "dates": "11–14 Oct 2026",
+  "weekdays": "Sun – Wed"
+ },
+ {
+  "start": "2026-10-12",
+  "end": "2026-10-15",
+  "dates": "12–15 Oct 2026",
+  "weekdays": "Mon – Thu"
+ },
+ {
+  "start": "2026-10-13",
+  "end": "2026-10-16",
+  "dates": "13–16 Oct 2026",
+  "weekdays": "Tue – Fri"
+ },
+ {
+  "start": "2026-10-14",
+  "end": "2026-10-17",
+  "dates": "14–17 Oct 2026",
+  "weekdays": "Wed – Sat"
+ },
+ {
+  "start": "2026-10-15",
+  "end": "2026-10-18",
+  "dates": "15–18 Oct 2026",
+  "weekdays": "Thu – Sun"
+ },
+ {
+  "start": "2026-10-16",
+  "end": "2026-10-19",
+  "dates": "16–19 Oct 2026",
+  "weekdays": "Fri – Mon"
+ },
+ {
+  "start": "2026-10-17",
+  "end": "2026-10-20",
+  "dates": "17–20 Oct 2026",
+  "weekdays": "Sat – Tue"
+ },
+ {
+  "start": "2026-01-01",
+  "end": "2026-01-28",
+  "dates": "1–28 Jan 2026",
+  "weekdays": "Thu – Wed"
+ },
+ {
+  "start": "2026-02-01",
+  "end": "2026-02-28",
+  "dates": "1–28 Feb 2026",
+  "weekdays": "Sun – Sat"
+ },
+ {
+  "start": "2026-03-01",
+  "end": "2026-03-28",
+  "dates": "1–28 Mar 2026",
+  "weekdays": "Sun – Sat"
+ },
+ {
+  "start": "2026-04-01",
+  "end": "2026-04-28",
+  "dates": "1–28 Apr 2026",
+  "weekdays": "Wed – Tue"
+ },
+ {
+  "start": "2026-05-01",
+  "end": "2026-05-28",
+  "dates": "1–28 May 2026",
+  "weekdays": "Fri – Thu"
+ },
+ {
+  "start": "2026-06-01",
+  "end": "2026-06-28",
+  "dates": "1–28 Jun 2026",
+  "weekdays": "Mon – Sun"
+ },
+ {
+  "start": "2026-07-01",
+  "end": "2026-07-28",
+  "dates": "1–28 Jul 2026",
+  "weekdays": "Wed – Tue"
+ },
+ {
+  "start": "2026-08-01",
+  "end": "2026-08-28",
+  "dates": "1–28 Aug 2026",
+  "weekdays": "Sat – Fri"
+ },
+ {
+  "start": "2026-09-01",
+  "end": "2026-09-28",
+  "dates": "1–28 Sep 2026",
+  "weekdays": "Tue – Mon"
+ },
+ {
+  "start": "2026-10-01",
+  "end": "2026-10-28",
+  "dates": "1–28 Oct 2026",
+  "weekdays": "Thu – Wed"
+ },
+ {
+  "start": "2026-11-01",
+  "end": "2026-11-28",
+  "dates": "1–28 Nov 2026",
+  "weekdays": "Sun – Sat"
+ },
+ {
+  "start": "2026-12-01",
+  "end": "2026-12-28",
+  "dates": "1–28 Dec 2026",
+  "weekdays": "Tue – Mon"
+ },
+ {
+  "start": "2026-10-12",
+  "end": "2026-10-14",
+  "dates": "12–14 Oct 2026",
+  "weekdays": "Mon – Wed"
+ },
+ {
+  "start": "2026-10-30",
+  "end": "2026-11-02",
+  "dates": "30 Oct – 2 Nov 2026",
+  "weekdays": "Fri – Mon"
+ },
+ {
+  "start": "2026-12-30",
+  "end": "2027-01-02",
+  "dates": "30 Dec 2026 – 2 Jan 2027",
+  "weekdays": "Wed – Sat"
+ },
+ {
+  "start": "2026-01-31",
+  "end": "2026-02-01",
+  "dates": "31 Jan – 1 Feb 2026",
+  "weekdays": "Sat – Sun"
+ },
+ {
+  "start": "2028-02-28",
+  "end": "2028-03-01",
+  "dates": "28 Feb – 1 Mar 2028",
+  "weekdays": "Mon – Wed"
+ },
+ {
+  "start": "2028-02-29",
+  "end": "2028-02-29",
+  "dates": "29 Feb 2028",
+  "weekdays": "Tuesday"
+ },
+ {
+  "start": "2028-02-28",
+  "end": "2028-02-29",
+  "dates": "28–29 Feb 2028",
+  "weekdays": "Mon – Tue"
+ },
+ {
+  "start": "2026-12-31",
+  "end": "2027-12-31",
+  "dates": "31 Dec 2026 – 31 Dec 2027",
+  "weekdays": "Thu – Fri"
+ },
+ {
+  "start": "2026-01-01",
+  "end": "2026-01-01",
+  "dates": "1 Jan 2026",
+  "weekdays": "Thursday"
+ },
+ {
+  "start": "2026-12-31",
+  "end": "2026-12-31",
+  "dates": "31 Dec 2026",
+  "weekdays": "Thursday"
+ },
+ {
+  "start": "2026-12-06",
+  "end": "2026-12-06",
+  "dates": "6 Dec 2026",
+  "weekdays": "Sunday"
+ },
+ {
+  "start": "2026-12-05",
+  "end": "2026-12-06",
+  "dates": "5–6 Dec 2026",
+  "weekdays": "Sat – Sun"
+ }
+]

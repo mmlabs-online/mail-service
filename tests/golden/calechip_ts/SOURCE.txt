@@ -1,0 +1,6 @@
+calechip commit: 47bbdd0b72714d59843e2589c412fb940a36f95d
+file: supabase/functions/send-event-email/template.ts (renderEventEmail, parseEventEmailRequest, formatEventDates, formatEventWeekdays)
+node: v22.23.5
+generated: 2026-12-05
+generator: source pasted in work/tickets/MAIL-007/impl-log.md
+app url used: https://calechip.example.test

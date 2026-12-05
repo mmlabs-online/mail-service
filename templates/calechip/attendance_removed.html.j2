@@ -1,0 +1,4 @@
+{%- from "calechip/_card.html.j2" import card, member_optout -%}
+{%- call card("attendance_removed", "Removed", "You were removed from " ~ event.name ~ ".", "Hi " ~ recipient_name ~ ",", "You're no longer on the list for this event.", "View event", event, _computed) -%}
+{{ member_optout(_computed.profile_url) }}
+{%- endcall -%}

@@ -1,0 +1,4 @@
+{%- from "calechip/_card.html.j2" import card, member_optout -%}
+{%- call card("event_created", "New event", actor_name ~ " announced " ~ event.name ~ ".", "Hi " ~ recipient_name ~ ",", "There's a new event on the team calendar.", "View event", event, _computed) -%}
+{{ member_optout(_computed.profile_url) }}
+{%- endcall -%}

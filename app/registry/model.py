@@ -3,6 +3,7 @@
 import re
 import types
 import typing
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
@@ -19,10 +20,12 @@ from pydantic import (
     ConfigDict,
     HttpUrl,
     PlainValidator,
+    StringConstraints,
     WrapValidator,
 )
 
 from app.mail.apps import APP_PREFIXES
+from app.mail.identifier import is_identifier
 from app.mail.text import is_own_validator, is_plain_text
 from app.mail.types import Priority
 from app.render.env import Renderer
@@ -50,6 +53,9 @@ class MailType:
     subject: str  # Jinja source, from code only, never from data
     link_fields: tuple[str, ...] = ()
     priority: Priority = Priority.NORMAL
+    # Values computed from the validated data and the app URL (first `MAIL_APP_ORIGINS` entry);
+    # templates read them as `_computed`. No usable origin -> 503 at compose time.
+    context: Callable[[Any, str], Mapping[str, str]] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -70,6 +76,38 @@ def _unwrap(annotation: Any) -> tuple[Any, bool]:
 
 MAX_PLAIN_TEXT_LENGTH = 2000
 _SCALARS: tuple[Any, ...] = (int, bool, Decimal, date, AwareDatetime)  # identity, not subclass
+MAX_IDENTIFIER_LENGTH = 256
+
+
+def _compiles(pattern: str) -> bool:
+    try:
+        re.compile(pattern)
+    except re.error:
+        return False
+    return True
+
+
+def _check_identifier(name: str, path: str, metadata: list[Any]) -> None:
+    """D10: an identifier needs an anchored ASCII pattern and `max_length`, and no normalisation."""
+    constraints = [m for m in metadata if isinstance(m, StringConstraints)]
+    patterns = [c.pattern for c in constraints if isinstance(c.pattern, str)]
+    limits = [c.max_length for c in constraints if c.max_length is not None]
+    limits += [m.max_length for m in metadata if isinstance(m, annotated_types.MaxLen)]
+    # Belt and braces: PlainText's strip_whitespace already trips the strip rule below.
+    if (
+        is_plain_text(metadata)
+        or not patterns
+        or not limits
+        or not all(p.isascii() and p.startswith("^") and p.endswith("$") for p in patterns)
+        # A top-level `|`, an inline flag such as `(?m)` or an escaped `\$` defeats the anchors.
+        or any("|" in p or "(?" in p.replace("(?:", "") or p.endswith("\\$") for p in patterns)
+        or not all(_compiles(p) for p in patterns)
+        or not all(1 <= n <= MAX_IDENTIFIER_LENGTH for n in limits)
+        or any(c.strip_whitespace or c.to_lower or c.to_upper for c in constraints)
+    ):
+        raise RegistryError(
+            f"{name}: identifier field {path} needs an anchored ASCII pattern and max_length"
+        )
 
 
 def _leaf_paths(model: type[MailData], prefix: str, name: str, seen: frozenset[Any]) -> set[str]:
@@ -102,6 +140,8 @@ def _leaf_paths(model: type[MailData], prefix: str, name: str, seen: frozenset[A
             raise RegistryError(f"{name}: field {path} has a before, plain or wrap validator")
         if inner is HttpUrl:
             found.add(path)
+        elif inner is str and is_identifier(metadata):
+            _check_identifier(name, path, metadata)
         elif inner is str and is_plain_text(metadata):
             limits = [m.max_length for m in metadata if isinstance(m, annotated_types.MaxLen)]
             if not limits:

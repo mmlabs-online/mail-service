@@ -1,6 +1,6 @@
 """Jinja2 rendering (R4): autoescape for HTML, never for the plain-text part and the subject."""
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -38,17 +38,23 @@ class Renderer:
         return self._text.from_string(source)
 
     def render(
-        self, mail_type: "MailType", subject: Template, data: BaseModel
+        self,
+        mail_type: "MailType",
+        subject: Template,
+        data: BaseModel,
+        extra: Mapping[str, object] | None = None,
     ) -> tuple[str, str, str]:
-        """Return (subject, html, text). The context is the validated data only."""
+        """Return (subject, html, text). The context is the validated data; `extra` (code-built
+        values such as `_computed`) goes to the bodies only, never to the subject."""
         context = data.model_dump(mode="python")
         # Data must never reach a header as a line break.
         line = " ".join(subject.render(**context).split())
-        # `_subject` is for `<title>`; pydantic field names cannot start with `_`, so no collision.
+        reserved = set(context) | {"_subject", "_content_template"}
+        if extra and (clash := set(extra) & reserved):
+            raise ValueError(f"extra keys collide: {sorted(clash)}")  # names only, never values
+        body = {**(extra or {}), "_subject": line}  # `_subject` is for `<title>`
         html = self._html.get_template(f"_layouts/{mail_type.layout}.html.j2").render(
-            **context, _subject=line, _content_template=f"{mail_type.template}.html.j2"
+            **context, **body, _content_template=f"{mail_type.template}.html.j2"
         )
-        text = self._text.get_template(f"{mail_type.template}.txt.j2").render(
-            **context, _subject=line
-        )
+        text = self._text.get_template(f"{mail_type.template}.txt.j2").render(**context, **body)
         return line, html, text
