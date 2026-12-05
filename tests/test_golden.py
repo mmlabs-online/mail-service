@@ -1,3 +1,4 @@
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -6,7 +7,7 @@ from app.mail.types import RenderedMail
 from app.registry import Registry
 from app.render.compose import compose
 from tests.conftest import ORIGINS
-from tests.golden_helper import assert_golden
+from tests.golden_helper import assert_golden, assert_upstream_parity
 
 INPUT = {
     "recipient_name": "Nguyễn Thị Ánh",
@@ -40,3 +41,30 @@ def test_golden_missing_snapshot_fails(
     monkeypatch.delenv("UPDATE_GOLDEN", raising=False)
     with pytest.raises(AssertionError, match="missing golden"):
         assert_golden("SIMAP_EXAMPLE_NOTICE", _render(example_registry, "simap"), tmp_path)
+
+
+def _snapshots(directory: Path, rendered: RenderedMail) -> None:
+    for suffix, attr in (("subject.txt", "subject"), ("html", "html"), ("txt", "text")):
+        (directory / f"X.{suffix}").write_text(getattr(rendered, attr), encoding="utf-8")
+
+
+def test_upstream_parity_ignores_update_golden(
+    example_registry: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    good = _render(example_registry, "simap")
+    _snapshots(tmp_path, good)
+    before = {p.name: p.read_bytes() for p in tmp_path.iterdir()}
+    monkeypatch.setenv("UPDATE_GOLDEN", "1")
+    changed = replace(good, text=good.text + "drift")
+    with pytest.raises(AssertionError, match="upstream parity mismatch"):
+        assert_upstream_parity("X", changed, tmp_path)
+    assert {p.name: p.read_bytes() for p in tmp_path.iterdir()} == before
+
+
+def test_upstream_parity_missing_snapshot_never_created(
+    example_registry: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("UPDATE_GOLDEN", "1")
+    with pytest.raises(AssertionError, match="missing upstream snapshot"):
+        assert_upstream_parity("X", _render(example_registry, "simap"), tmp_path)
+    assert list(tmp_path.iterdir()) == []

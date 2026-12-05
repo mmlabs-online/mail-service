@@ -1,0 +1,27 @@
+{#- Shared pieces of the identity mails (ported from org-admin-api messages.py, USR-44).
+   Every value is escaped by autoescape; icon, copy, note and ignore are literal template text. -#}
+{%- macro h1() -%}<h1 style="margin:0 0 14px;font-family:'Fredoka','Arial Rounded MT Bold',Arial,sans-serif;font-size:28px;line-height:1.2;font-weight:600;color:#1A2442;">{{ caller() }}</h1>{%- endmacro -%}
+{%- macro p() -%}<p style="margin:0 0 14px;font-family:'Nunito','Segoe UI',Arial,sans-serif;font-size:16px;line-height:1.6;color:#5F6780;font-weight:500;">{{ caller() }}</p>{%- endmacro -%}
+{%- macro frame(tint, accent, link, button, icon, copy, note, ignore) -%}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+<tr><td align="center" bgcolor="{{ tint }}" style="background:{{ tint }};border-radius:25px 25px 0 0;padding:28px 0 24px;">
+<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
+<td align="center" valign="middle" width="72" height="72" bgcolor="#FFFFFF"
+ style="width:72px;height:72px;border-radius:36px;border:3px solid #1A2442;font-size:32px;line-height:72px;">{{ icon }}</td>
+</tr></table></td></tr>
+
+<tr><td class="pad" style="padding:36px 40px 12px;">
+{{ copy }}
+<div style="padding:10px 0 24px;"><table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center"><tr><td align="center" bgcolor="#F2B233" style="border-radius:28px;border:3px solid #1A2442;border-bottom-width:6px;"><a href="{{ link }}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:14px 34px;font-family:'Fredoka','Arial Rounded MT Bold',Arial,sans-serif;font-size:17px;font-weight:600;color:#1A2442;text-decoration:none;border-radius:28px;">{{ button }}</a></td></tr></table></div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td style="background:{{ tint }};border-radius:16px;padding:12px 16px;font-family:'Nunito','Segoe UI',Arial,sans-serif;font-size:14px;line-height:1.5;color:#1A2238;font-weight:700;border-left:5px solid {{ accent }};">{{ note }}</td></tr></table>
+<p style="margin:18px 0 0;font-family:'Nunito','Segoe UI',Arial,sans-serif;font-size:13px;line-height:1.6;color:#5F6780;">{{ ignore }}</p>
+</td></tr>
+
+<tr><td style="padding:12px 40px;"><div style="border-top:2px dashed #E8EBF3;font-size:0;line-height:0;">&nbsp;</div></td></tr>
+
+<tr><td style="padding:12px 40px 32px;">
+<p style="margin:0 0 6px;font-family:'Nunito','Segoe UI',Arial,sans-serif;font-size:13px;line-height:1.6;color:#5F6780;">Button not working? Paste this link into your browser:</p>
+<p style="margin:0;font-family:'Nunito','Segoe UI',Arial,sans-serif;font-size:13px;line-height:1.5;word-break:break-all;">
+<a href="{{ link }}" target="_blank" rel="noopener noreferrer" style="color:#243259;font-weight:700;">{{ link }}</a></p>
+</td></tr>
+</table>{%- endmacro -%}

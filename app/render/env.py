@@ -42,10 +42,13 @@ class Renderer:
     ) -> tuple[str, str, str]:
         """Return (subject, html, text). The context is the validated data only."""
         context = data.model_dump(mode="python")
-        html = self._html.get_template(f"_layouts/{mail_type.layout}.html.j2").render(
-            **context, _content_template=f"{mail_type.template}.html.j2"
-        )
-        text = self._text.get_template(f"{mail_type.template}.txt.j2").render(**context)
         # Data must never reach a header as a line break.
         line = " ".join(subject.render(**context).split())
+        # `_subject` is for `<title>`; pydantic field names cannot start with `_`, so no collision.
+        html = self._html.get_template(f"_layouts/{mail_type.layout}.html.j2").render(
+            **context, _subject=line, _content_template=f"{mail_type.template}.html.j2"
+        )
+        text = self._text.get_template(f"{mail_type.template}.txt.j2").render(
+            **context, _subject=line
+        )
         return line, html, text
