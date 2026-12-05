@@ -8,6 +8,7 @@ from app.mail.types import Priority, RenderedMail
 from app.registry import build_registry
 from app.registry.simap import TYPES
 from app.render.compose import compose
+from app.render.message import build_email
 from tests.golden_helper import assert_golden
 
 REG = build_registry(TYPES)
@@ -179,11 +180,30 @@ def test_max_lengths(path: str, limit: int) -> None:
     "path",
     ["device.name", "member_name"],
 )
-@pytest.mark.parametrize("value", ["Node.js box", "J.Smith", "foo\r\nBcc: x"])
+@pytest.mark.parametrize(
+    "value", ["Node.js box", "J.Smith", "foo\r\nBcc: x", "=?utf-8?q?evil=2Eexample?="]
+)
 def test_plain_text_rejections(path: str, value: str) -> None:
     details = _details(_with(MINIMAL, path, value))
     assert [d["field"] for d in details] == [f"data.{path}"]
-    assert details[0]["reason"].startswith("plain_text")
+    assert details[0]["reason"] == "plain_text_link"
+
+
+@pytest.mark.parametrize("path", ["device.name", "member_name", "assigned_by"])
+@pytest.mark.parametrize("value", ["", "   "])
+def test_required_text_not_empty_422(path: str, value: str) -> None:
+    details = _details(_with(MINIMAL, path, value))
+    assert [d["field"] for d in details] == [f"data.{path}"]
+
+
+def test_encoded_word_never_reaches_subject_header() -> None:
+    assert _details(_with(MINIMAL, "device.name", "=?utf-8?b?AA==?=")) == [
+        {"field": "data.device.name", "reason": "plain_text_link"}
+    ]
+    msg = build_email(_c(_with(MINIMAL, "device.name", "a = b?")), to="x@example.org")
+    raw = bytes(msg).split(b"\r\n\r\n", 1)[0]
+    assert b"Subject: A device was assigned to you: a = b?" in raw
+    assert b"\x00" not in raw
 
 
 def test_foreign_app_403() -> None:

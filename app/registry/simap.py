@@ -1,22 +1,27 @@
 """simap mail types (spec §5, decisions M9/M13)."""
 
-from pydantic import AwareDatetime, Field, HttpUrl
+from typing import Annotated
+
+from pydantic import AwareDatetime, Field, HttpUrl, StringConstraints
 
 from app.mail.text import PlainText
 from app.mail.types import Priority
 from app.registry.model import MailData, MailType
 
+# min_length runs after PlainText strips whitespace, so "" and "   " are both rejected.
+NonEmptyText = Annotated[PlainText, StringConstraints(min_length=1)]
+
 
 class Device(MailData):
-    name: PlainText = Field(max_length=120)
+    name: NonEmptyText = Field(max_length=120)
     code: PlainText | None = Field(default=None, max_length=60)  # simap: inventory number
     type: PlainText | None = Field(default=None, max_length=60)
 
 
 class DeviceAssignData(MailData):
-    member_name: PlainText = Field(max_length=100)
+    member_name: NonEmptyText = Field(max_length=100)
     device: Device
-    assigned_by: PlainText = Field(max_length=100)
+    assigned_by: NonEmptyText = Field(max_length=100)
     assigned_at: AwareDatetime
     link: HttpUrl | None = None  # D3: checked against MAIL_APP_ORIGINS["simap"]
 

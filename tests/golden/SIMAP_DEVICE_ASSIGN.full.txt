@@ -9,4 +9,3 @@ Assigned by: Trần Văn Bình
 Assigned at: 2026-12-04 09:00 (UTC+07:00)
 
 View your devices: https://simap.mmlabs.online/portal/devices
-
