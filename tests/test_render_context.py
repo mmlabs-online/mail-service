@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from jinja2.exceptions import UndefinedError
 from pydantic import Field
 
 from app.core.errors import InvalidDataError, ServiceUnavailableError
@@ -54,8 +55,17 @@ def ctx_registry(tmp_path: Path) -> Registry:
         layout="mmlabs",
         subject="Hi {{ name }}",
     )
+    leaky = MailType(
+        name="CALECHIP_LEAKY",
+        app="calechip",
+        data=_Data,
+        template="ctx/t",
+        layout="mmlabs",
+        subject="Hi {{ _computed.link }}",
+        context=_context,
+    )
     _SEEN.clear()
-    return build_registry([mail_type, plain], Renderer([TEMPLATES_DIR, tmp_path]))
+    return build_registry([mail_type, plain, leaky], Renderer([TEMPLATES_DIR, tmp_path]))
 
 
 def _compose(reg: Registry, data: dict[str, object], origins: Any = ORIGINS, t: str = "CTX") -> Any:
@@ -114,6 +124,24 @@ def test_context_hook_gets_validated_model_and_url(ctx_registry: Registry) -> No
 
 def test_computed_not_in_subject(ctx_registry: Registry) -> None:
     assert _compose(ctx_registry, {"name": "An"}).subject == "Hi An"
+    # A subject that names `_computed` must fail (StrictUndefined): the subject never sees `extra`.
+    with pytest.raises(UndefinedError):
+        _compose(ctx_registry, {"name": "An"}, t="LEAKY")
+
+
+@pytest.mark.parametrize("key", ["_subject", "_content_template", "name"])
+def test_extra_key_collision_refused(ctx_registry: Registry, key: str) -> None:
+    renderer = ctx_registry._renderer  # noqa: SLF001
+    mail_type = ctx_registry.get("CALECHIP_PLAIN")
+    assert mail_type is not None
+    with pytest.raises(ValueError, match="extra keys collide") as exc:
+        renderer.render(
+            mail_type,
+            renderer.compile_subject("s"),
+            _Data(name="An"),
+            extra={key: "SECRET-value"},
+        )
+    assert "SECRET-value" not in str(exc.value)
 
 
 def test_no_origin_is_503_after_validation(ctx_registry: Registry) -> None:

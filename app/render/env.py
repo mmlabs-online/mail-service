@@ -49,8 +49,10 @@ class Renderer:
         context = data.model_dump(mode="python")
         # Data must never reach a header as a line break.
         line = " ".join(subject.render(**context).split())
-        # `_subject` is for `<title>`; pydantic field names cannot start with `_`, so no collision.
-        body = {"_subject": line, **(extra or {})}
+        reserved = set(context) | {"_subject", "_content_template"}
+        if extra and (clash := set(extra) & reserved):
+            raise ValueError(f"extra keys collide: {sorted(clash)}")  # names only, never values
+        body = {**(extra or {}), "_subject": line}  # `_subject` is for `<title>`
         html = self._html.get_template(f"_layouts/{mail_type.layout}.html.j2").render(
             **context, **body, _content_template=f"{mail_type.template}.html.j2"
         )
