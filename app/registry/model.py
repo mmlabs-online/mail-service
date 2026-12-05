@@ -79,6 +79,14 @@ _SCALARS: tuple[Any, ...] = (int, bool, Decimal, date, AwareDatetime)  # identit
 MAX_IDENTIFIER_LENGTH = 256
 
 
+def _compiles(pattern: str) -> bool:
+    try:
+        re.compile(pattern)
+    except re.error:
+        return False
+    return True
+
+
 def _check_identifier(name: str, path: str, metadata: list[Any]) -> None:
     """D10: an identifier needs an anchored ASCII pattern and `max_length`, and no normalisation."""
     constraints = [m for m in metadata if isinstance(m, StringConstraints)]
@@ -93,6 +101,7 @@ def _check_identifier(name: str, path: str, metadata: list[Any]) -> None:
         or not all(p.isascii() and p.startswith("^") and p.endswith("$") for p in patterns)
         # A top-level `|`, an inline flag such as `(?m)` or an escaped `\$` defeats the anchors.
         or any("|" in p or "(?" in p.replace("(?:", "") or p.endswith("\\$") for p in patterns)
+        or not all(_compiles(p) for p in patterns)
         or not all(1 <= n <= MAX_IDENTIFIER_LENGTH for n in limits)
         or any(c.strip_whitespace or c.to_lower or c.to_upper for c in constraints)
     ):

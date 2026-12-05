@@ -72,6 +72,7 @@ def test_identifier_accepted(test_renderer: Renderer) -> None:
         Annotated[str, StringConstraints(pattern=r"^a|.*$", max_length=8), IDENTIFIER],
         Annotated[str, StringConstraints(pattern=r"^(?m)[a-z]+$", max_length=8), IDENTIFIER],
         Annotated[str, StringConstraints(pattern=r"^[a-z]+\$", max_length=8), IDENTIFIER],
+        Annotated[str, StringConstraints(pattern=r"^\p{Ll}+$", max_length=8), IDENTIFIER],
     ],
     ids=[
         "no_pattern_no_length",
@@ -87,6 +88,7 @@ def test_identifier_accepted(test_renderer: Renderer) -> None:
         "alternation",
         "inline_flag",
         "escaped_dollar",
+        "python_incompatible",
     ],
 )
 def test_identifier_misdefined_refused(annotation: object, test_renderer: Renderer) -> None:
@@ -134,11 +136,13 @@ def test_identifier_value_must_be_ascii(test_renderer: Renderer) -> None:
         assert [e["type"] for e in exc.value.errors()] == ["identifier_invalid"]
 
 
-def test_identifier_loose_class_still_refuses_space_and_newline(test_renderer: Renderer) -> None:
+def test_identifier_loose_class_still_refuses_space_control_and_newline(
+    test_renderer: Renderer,
+) -> None:
     model = _model(Annotated[str, StringConstraints(pattern=r"^[^x]+$", max_length=8), IDENTIFIER])
     _register(model, test_renderer)
     assert model.model_validate({"v": "a-b"}).v == "a-b"  # type: ignore[attr-defined]
-    for value in ("a b", "a\nb", "a\tb", "a\u00e9"):
+    for value in ("a b", "a\nb", "a\tb", "a\u00e9", "a\x00b", "a\x7fb"):
         with pytest.raises(ValidationError) as exc:
             model.model_validate({"v": value})
         assert [e["type"] for e in exc.value.errors()] == ["identifier_invalid"]
