@@ -2,17 +2,17 @@
 
 | Field | Value |
 |---|---|
-| State | REVIEW |
+| State | IN_PROGRESS |
 | Priority | P1 |
 | Size | S |
 | Areas | architecture, security |
 | Gate | plan-approval |
 | Depends on | MAIL-003b |
 | Needs Ming | — |
-| Attempts | 0 |
+| Attempts | 1 |
 | Created | 2026-12-04 |
 | Claimed by | claude@2026-12-05T04:19:16Z |
-| PR | — |
+| PR | https://github.com/mmlabs-online/mail-service/pull/19 |
 
 ## Goal
 Staging never reaches real people, and the dispatcher runs inside the app with visible logs.
