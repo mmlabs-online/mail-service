@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| State | IN_PROGRESS |
+| State | REVIEW |
 | Priority | P2 |
 | Size | S |
 | Areas | api, security |
@@ -47,3 +47,4 @@ docs/spec-v1.md §5 (IDENTITY_* rows), §9 Python; org-admin-api `app/modules/em
 ## Handoff
 - 2026-12-04 — claude — BACKLOG; created from the spec §10 plan (spaceM debt issue #82). Gate `plan-approval`: touches High paths (`app/**`).
 - 2026-12-05 — claude — PLANNING (batch 2026-12-05-1); claimed.
+- 2026-12-05 — claude — REVIEW; implemented on `ticket/MAIL-008` (3 commits), `make check` green (422 tests), docker build not run (no daemon). See `impl-log.md`.
