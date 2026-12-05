@@ -1,5 +1,7 @@
 import asyncio
+import io
 import logging
+import sys
 import time
 from typing import Any
 
@@ -125,3 +127,60 @@ def test_create_app_fails_fast_on_transport_error() -> None:
     with pytest.raises(ValueError, match="SMTP_USERNAME") as info:
         create_app(settings)
     assert SENTINEL not in str(info.value)
+
+
+def _handler() -> logging.Handler:
+    create_app(make_settings(), transport=FakeTransport())
+    (handler,) = [h for h in logging.getLogger("app").handlers if h.get_name() == "mail-service"]
+    return handler
+
+
+def test_logging_handler_idempotent() -> None:
+    create_app(make_settings(), transport=FakeTransport())
+    create_app(make_settings(), transport=FakeTransport())
+    log = logging.getLogger("app")
+    assert [h.get_name() for h in log.handlers].count("mail-service") == 1
+    handler = _handler()
+    assert handler.level == logging.INFO
+    assert log.level == logging.INFO
+    assert log.propagate is True
+
+
+def test_logging_handler_uses_current_stdout(monkeypatch: pytest.MonkeyPatch) -> None:
+    _handler()
+    stream = io.StringIO()
+    monkeypatch.setattr(sys, "stdout", stream)
+    logging.getLogger("app.x").info("probe_line")
+    assert "probe_line" in stream.getvalue()
+
+
+def test_log_formatter_strips_exc_info() -> None:
+    formatter = _handler().formatter
+    assert formatter is not None
+    try:
+        raise RuntimeError(SENTINEL)
+    except RuntimeError:
+        exc_info = sys.exc_info()
+    record = logging.LogRecord("app.x", logging.ERROR, __file__, 1, "boom", None, exc_info)
+    record.stack_info = "S-" + SENTINEL
+    text = formatter.format(record)
+    assert SENTINEL not in text
+    assert "Traceback" not in text
+    assert text.endswith("boom exc_type=RuntimeError")
+    assert record.exc_info is exc_info
+    assert record.stack_info == "S-" + SENTINEL
+
+
+async def test_asyncio_handler_logs_type_only(caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level(logging.INFO, logger="app.main")
+    loop = asyncio.get_running_loop()
+    previous = loop.get_exception_handler()
+    async with running_app(transport=FakeTransport()):
+        loop.call_exception_handler(
+            {"message": SENTINEL, "exception": RuntimeError(SENTINEL)},
+        )
+    assert [r.getMessage() for r in caplog.records if r.name == "app.main"] == [
+        "asyncio_error exc_type=RuntimeError"
+    ]
+    assert SENTINEL not in caplog.text
+    assert loop.get_exception_handler() is previous

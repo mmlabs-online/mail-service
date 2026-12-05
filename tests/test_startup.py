@@ -77,3 +77,20 @@ def test_import_fails_non_json_allowlist() -> None:
     assert result.returncode != 0
     assert "mail_recipient_allowlist" in result.stderr.lower()
     assert SENTINEL not in result.stderr
+
+
+def test_app_info_logs_reach_stdout() -> None:
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "import app.main, logging; logging.getLogger('app.probe').info('probe_line')",
+        ],
+        env={"PATH": os.environ.get("PATH", "")},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0
+    assert "probe_line" in result.stdout
+    assert "probe_line" not in result.stderr
