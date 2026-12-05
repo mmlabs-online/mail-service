@@ -378,3 +378,113 @@ Scratch artifacts (not in the repo), all under `/tmp/claude-0/s/800010598047/scr
 - `check2.log`: the `make check` log.
 
 Nothing in the worktree was edited, committed or pushed. No `.env*` file or anything under `~/.config` was opened.
+
+
+
+## Attempt 3 — 2026-12-05
+Verdict: PASS
+
+Scope: MAIL-007a, rework 2. Branch `ticket/MAIL-007`. After `git fetch origin` and `git pull`, HEAD is `dbaa08a`, the same as `origin/ticket/MAIL-007`. I reviewed `git log d14b0e0..HEAD`:
+- `1394e58` (chore)
+- `3d49898` (Issues 1 and 2)
+- `e012d84` (Issue 3)
+- `b28ce06` (impl-log, State REVIEW)
+- the merge `dbaa08a`
+
+I also re-checked the whole diff `origin/main...HEAD` for regressions: 102 files, +4463/−38, of which 95 are outside `work/`. Since Attempt 2, only 4 code or test files changed: `app/mail/identifier.py`, `app/registry/model.py`, `tests/test_config.py` and `tests/test_identifier.py`. The merge `dbaa08a` brought in no code from main. `origin/main` has since moved on to `bb4a62f`, which changes only `work/` files, and `git merge-tree` reports a clean merge. Draft PR mmlabs-online/mail-service#18.
+
+**Summary.** All three Attempt-2 issues are fixed, and each fix has a test that fails without it: mutants C1, I2a and P7 are now killed. I found no regressions and no new blockers. The one test-coverage gap that showed up is minor and goes to Nits: the new `_compiles` refusal now hides the walker's `(?` refusal for global flags, so mutant W2 survives. It does not open a reachable hole.
+
+### Checks (run by reviewer)
+- `make check` in the worktree: exit 0.
+  - Ruff: "All checks passed!" and "99 files already formatted".
+  - Mypy: "Success: no issues found in 41 source files".
+  - Pytest: **`815 passed, 1 xfailed`**. This matches impl-log exactly: 808 + 1 identifier param + 6 origin params (3 at the config gate and 3 in `test_app_url`). The xfail is the known MAIL-009 gap.
+- `docker build .`: I could not run it here (no Docker daemon). The GitHub check-runs for `dbaa08a` show `docker` success, `check` success and `tier` success.
+
+### Attempt-2 issues
+
+| Item | Status | Evidence |
+|---|---|---|
+| Issue 1 (🟡, Python/Rust regex mismatch) | Fixed | `model.py:82-87` adds `_compiles`, and `model.py:104` adds `or not all(_compiles(p) for p in patterns)`. The error message is unchanged. The new test param `test_identifier_misdefined_refused[python_incompatible]` (`^\p{Ll}+$`) fails without the refusal (mutant C1 killed). The redundant `re.fullmatch` is gone (`identifier.py:17-21`), and the docstrings now say that pydantic enforces the pattern. The Attempt-2 ruling allowed this. My probe (`/tmp/claude-0/s/800010598047/scratchpad/probes7c/order.py`) confirms it: `^[[:lower:]]+$` now validates correctly, because only Rust matches; `^\p{Ll}+$` is refused at registration. In both marker orders, `ABC` gives `string_pattern_mismatch`, and `abc\n`, `a b` and `١٢٣` are refused. The request-time crash path no longer exists. |
+| Issue 2 (🟡, printable guard untested) | Fixed | `tests/test_identifier.py:139-148`: the test is renamed to `…_refuses_space_control_and_newline` and adds the values `"a\x00b"` and `"a\x7fb"`. Mutant I2a is killed. |
+| Issue 3 (🟡, `scheme://netloc` guard untested) | Fixed | `tests/test_config.py:215-217` adds `…?`, `…#` and `HTTPS://…`. Mutant P7 is killed by 6 tests: 3 in `test_app_origins_bad_origin_rejected` and `test_app_url[none_bad_17,18,19]`. |
+| Nit: out-of-plan files | Fixed | impl-log `## Attempt 2 rework` → "Out-of-plan files" now justifies `tests/test_config.py` and records that `parse_origin` is stricter for every app. |
+
+### Mutation check
+I ran this in a throwaway copy: `git archive HEAD` into `/tmp/claude-0/s/800010598047/scratchpad/rv7c`, then `git init`, with a symlink to the worktree's `.venv`. `app` imports from the copy. I applied one mutation at a time, ran the full pytest suite, and reverted with `git checkout`. The worktree was never touched. Baseline in the copy: 815 passed, 1 xfailed.
+- Runner: `/tmp/claude-0/s/800010598047/scratchpad/probes7c/mut.py` (adapted from `probes7b/mut.py` for the new `identifier.py`, plus C1).
+- Results: `/tmp/claude-0/s/800010598047/scratchpad/probes7c/mut.out`
+
+| # | Mutation | Result | Killing tests |
+|---|---|---|---|
+| **C1** | New `_compiles` refusal removed | KILLED | `test_identifier_misdefined_refused[python_incompatible]` |
+| **I2a** | Only `not ch.isprintable()` removed | KILLED (was SURVIVED) | `test_identifier_loose_class_still_refuses_space_control_and_newline` |
+| **P7** | `origin != f"{scheme}://{netloc}"` removed | KILLED (was SURVIVED) | `test_app_origins_bad_origin_rejected[…?, …#, HTTPS://…]`, `test_app_url[none_bad_17,18,19]` |
+| I1 | `isascii` removed | KILLED | `test_identifier_value_must_be_ascii`, `…_refuses_space_control_and_newline` |
+| I2 | Whole printable/whitespace check removed | KILLED | `…_refuses_space_control_and_newline` |
+| I2b | Only `ch.isspace()` removed | KILLED | `…_refuses_space_control_and_newline` |
+| I5 | Marker returns the bare schema | KILLED | `test_identifier_value_must_be_ascii`, `…_refuses_space_control_and_newline` |
+| W1 | Walker: `\|` refusal removed | KILLED | `test_identifier_misdefined_refused[alternation]` |
+| W2 | Walker: `(?` refusal removed | **SURVIVED** (see Nits) | none. `inline_flag` (`^(?m)…`) is now also refused by `_compiles`, because Python 3.12 refuses global flags that are not at the start. |
+| W3 | Walker: `\$` refusal removed | KILLED | `test_identifier_misdefined_refused[escaped_dollar]` |
+| P3 | `_valid_host` removed | KILLED | 12 tests (config gate and `test_app_url`) |
+| P4 | `%` zone-id refusal removed | KILLED | 2 tests |
+| P6 | `port == 0` refusal removed | KILLED | 2 tests |
+| P9 | Empty-port refusal removed | KILLED | 2 tests |
+| P11 | `app_url` returns the raw input | KILLED | `test_app_url[canonical_lowercase_default_port]` |
+| P12 | `app_url` always appends `:port` | KILLED | 28 tests |
+| P1, P2, P5, P8, P10 | (as in Attempt 2) | SURVIVED (equivalent, unchanged) | see Attempt 2 |
+| E1 | `env.py` collision check removed | KILLED | `test_extra_key_collision_refused[_subject, _content_template, name]` |
+| E2 / E3 | Collision set without data keys / without `_subject` | KILLED | `[name]` / `[_subject]` |
+| M39 | `extra` passed to the subject render | KILLED | `test_computed_not_in_subject`, `test_extra_key_collision_refused[name]` |
+| M40 | `location` cap 500 → 1000 | KILLED | `test_length_caps_422[event__location-500]` |
+| M41 | `recipient_name` cap 200 → 1000 | KILLED | `test_length_caps_422[recipient_name-200]` |
+| M10 / M11 / M12 / M12b | Free-text fields declared as `Identifier(^.*$)` | KILLED (they register) | 51 / 63 / 90 / 94 tests |
+| M38 / M38b / M38c | `OrgCode` pattern with `\|.*` / `(?i)` / `\$` | KILLED by the walker | `RegistryError` at import |
+| M38d / M38e | `OrgCode` pattern `^.+$` / `^[^x]+$` | KILLED (they register) | 10 / 9 tests (`test_bad_org_code_422`, `test_we_reject_what_ts_rejects[org_code_*]`, `test_no_origin_is_503`) |
+
+Totals: 37 mutants.
+- 31 killed.
+- 5 survived as equivalent and are unchanged since Attempt 2: P1, P2, P5, P8, P10.
+- W2 survived (a nit).
+- I3 and I4 no longer apply, because the fullmatch was removed.
+
+### Acceptance criteria
+- [x] AC1 to AC5, AC7 and AC8: no change since Attempt 2. Goldens, templates and calechip models are untouched. `test_matches_ts_reference` (16), `test_golden[×5]`, `test_dates_match_ts_table`, `test_event_links_*` and `test_422_details_have_no_values` all pass in the green suite (815 passed).
+- [x] AC6: an identifier without an anchored ASCII pattern and a `max_length` is refused at registration.
+  - Evidence: `test_identifier_misdefined_refused` (14 params), and M38, M38b and M38c are refused at import.
+  - The value is ASCII, printable and has no whitespace: `test_identifier_value_must_be_ascii` and `…_refuses_space_control_and_newline`.
+  - The anchored full match holds in both marker orders: the probe above and the Attempt-2 ruling.
+- **Pending, for the orchestrator (carried over):** copy the allowed-diff list into the PR #18 body. It must include "years 0001-0099 accepted".
+
+**Ming verification after merge** (for the PR body):
+- Open each of the 5 types in a real mail client via Mailpit and compare with a mail calechip sends today.
+- Before calechip P6a: the production `APP_URL` bare-origin check and the Q3 measurement.
+- Before deploying: the config gate now uses the stricter `parse_origin` for **every** app (simap too). Confirm that every staging and production `MAIL_APP_ORIGINS` entry is canonical: an ASCII DNS host, no `_`, no trailing dot, no `?` or `#`, no path, and a **lowercase scheme**. Otherwise the service refuses to start.
+
+### Issues
+None.
+
+### Rules (CLAUDE.md)
+No violations found in the rework commits. Scope is within the plan, plus the now-justified `tests/test_config.py`. No High path was added. Error messages are fixed text and never echo values (R1 is kept in `identifier.py:19`). Commit messages carry the ticket prefix.
+
+### Nits (do not block)
+- 💭 **W2 is now shadowed by `_compiles`.** `tests/test_identifier.py` `inline_flag` (`^(?m)[a-z]+$`) is also refused by Python's "global flags not at the start" error. So no test fails when the walker's `(?` refusal at `model.py:103` is removed. With that refusal gone, only **scoped** flags would register, such as `^(?i:[a-z]+)$`. Probe: `/tmp/claude-0/s/800010598047/scratchpad/probes7c/w2.py`.
+  - With that pattern, `ABC` validates. This loosens how tight the pattern is, but it cannot defeat the anchors: the marker refuses newlines, and `(?m:$)` cannot end the pattern.
+  - One-line fix, whenever the file is next touched: add the param `scoped_flag`, `Annotated[str, StringConstraints(pattern=r"^(?i:[a-z]+)$", max_length=8), IDENTIFIER]`, to `test_identifier_misdefined_refused`. It registers without the `(?` refusal and is refused with it.
+- 💭 `re.compile` in `_compiles` emits a `FutureWarning` ("Possible nested set") at import for POSIX-class patterns like `^[[:lower:]]+$`. It is harmless, because no current type uses one.
+
+### Follow-ups (carried over, for `debt` issues or MAIL-007b)
+- Judging pattern tightness (the broad `^.*$` and `^[^x]+$`, and now scoped flags if the walker ever drops `(?`) stays a code-review matter. Record this in the MAIL-007b plan.
+- An `AfterValidator` placed after `IDENTIFIER` can still rewrite the value after the checks. The probe still turns `abc` into `abc/../é\n`. Open a `debt` issue (label `project:mail-service`).
+- The `/v1/preview` OpenAPI should list the 503. The 422 echoes unknown key names (appsec F3). Appsec F4 (log line and `Retry-After` for the 503) and F5 (request body cap) are still open. MAIL-006: keep the first origin as the app URL.
+
+Scratch artifacts (not in the repo), all under `/tmp/claude-0/s/800010598047/scratchpad/`:
+- `probes7c/mut.py` and `probes7c/mut.out`: the mutation runner and its results.
+- `probes7c/order.py`: the marker-order and engine probe.
+- `probes7c/w2.py`: the scoped-flag probe.
+- `check3.log`: the `make check` log.
+- `rv7c/`: the mutation copy.
+
+Nothing in the worktree was edited, committed or pushed. No `.env*` file or anything under `~/.config` was opened.

@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| State | REVIEW |
+| State | DONE |
 | Priority | P2 |
 | Size | M |
 | Areas | api, security |
@@ -51,3 +51,4 @@ docs/spec-v1.md §5 (CALECHIP_* rows), §9 calechip; calechip `supabase/function
 - 2026-12-05 — claude — IMPLEMENT (slice a: 5 event types) done, State REVIEW; see impl-log Attempt 1. Invitations are MAIL-007b. Not run: `docker build` (no Docker daemon).
 - 2026-12-05 — claude — REWORK attempt 1 done (review issues 1-4, security F1/F2), State REVIEW; see impl-log "Attempt 1 rework". `make check` 808 passed, 1 xfailed.
 - 2026-12-05 — claude — REWORK attempt 2 done (review issues 1-3 + nit), State REVIEW; see impl-log "Attempt 2 rework". `make check` 815 passed, 1 xfailed.
+- 2026-12-05 — claude — Review attempt 3 PASS (appsec PASS, no 🔴). State DONE; PR #18 ready for Ming. Follow-ups: spaceM#96 (preview 503 visibility, body cap, Identifier leftovers), #94. Ming: before deploy, every MAIL_APP_ORIGINS entry must be canonical (stricter parse_origin for all apps); before calechip P6a, APP_URL bare-origin check + plan Q3 measurement.
