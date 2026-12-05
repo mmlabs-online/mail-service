@@ -500,6 +500,17 @@ async def _scenario(h: Harness, name: str) -> list[Dispatcher]:
             await _settle(d)
         assert t.calls == []
         return [d]
+    if name == "stray_cancel":
+        d = h.make(FakeTransport(["block"]))
+        d.submit(_mail())
+        d.submit(_mail("m2"))
+        d.start()
+        await _spin()
+        assert d._worker is not None
+        d._worker.cancel()
+        await _spin()
+        await d.aclose(timeout=0)
+        return [d]
     if name in scripts:
         d = h.make(FakeTransport(scripts[name]))
         d.submit(_mail())
@@ -550,6 +561,7 @@ async def _scenario(h: Harness, name: str) -> list[Dispatcher]:
         "closed",
         "suppressed_submit",
         "suppressed_worker",
+        "stray_cancel",
     ],
 )
 async def test_sentinel_never_leaks(
@@ -761,26 +773,31 @@ async def test_stray_cancel_logs_and_drops_in_flight(
     mail = _mail("m1")
     ref = weakref.ref(mail)
     d.submit(mail)
-    d.submit(_mail("m2"))
-    del mail
+    queued = _mail("m2")
+    queued_ref = weakref.ref(queued)
+    d.submit(queued)
+    del mail, queued
     d.start()
     await _spin()
     assert d._worker is not None
     d._worker.cancel()
     await _spin()
     gc.collect()
-    assert _lines(caplog, "dispatcher_stopped") == ["dispatcher_stopped exc_type=CancelledError"]
-    assert set(KEY_RE.findall("dispatcher_stopped exc_type=CancelledError")) <= ALLOWED_KEYS
-    assert (h.status("m1"), h.status("m2")) == ("dropped", "queued")
+    (stopped,) = _lines(caplog, "dispatcher_stopped")
+    assert stopped == "dispatcher_stopped exc_type=CancelledError"
+    assert set(KEY_RE.findall(stopped)) <= ALLOWED_KEYS
+    assert (h.status("m1"), h.status("m2")) == ("dropped", "dropped")
     assert ref() is None
+    assert queued_ref() is None  # the queue is released now, not at shutdown
+    assert _lines(caplog, "mail_dropped") == ["mail_dropped reason=shutdown count=2"]
     assert d._closing is False
+    assert d._stopped is True
     assert d._worker is None
     assert d._in_flight is None
     with pytest.raises(DispatcherClosed):
         d.submit(_mail("m3"))
     await d.aclose(timeout=0)
-    assert _lines(caplog, "mail_dropped") == ["mail_dropped reason=shutdown count=1"]
-    assert h.status("m2") == "dropped"
+    assert _lines(caplog, "mail_dropped") == ["mail_dropped reason=shutdown count=2"]
     assert SENTINEL not in caplog.text
 
 

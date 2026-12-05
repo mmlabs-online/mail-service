@@ -153,8 +153,8 @@ class Dispatcher:
                 return
             self._stopped = True
             ref, self._in_flight = self._in_flight, None
-            if ref is not None:
-                self._drop(ref[0])  # `dropped`: it may have been sent (§7.2)
+            # `dropped`: the in-flight mail may have been sent (§7.2); the queue is released too
+            self._drop_all(ref[0] if ref is not None else None)
             self._log(logging.ERROR, "dispatcher_stopped", exc_type="CancelledError")
             self._worker = None  # the cancelled task's traceback holds the mail
             return
