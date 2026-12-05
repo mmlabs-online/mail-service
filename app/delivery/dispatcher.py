@@ -78,13 +78,14 @@ class Dispatcher:
         )
         self._seq = itertools.count()
         self._closing = False
+        self._stopped = False  # the worker ended outside `aclose` (a stray cancel)
         self._worker: asyncio.Task[None] | None = None
         self._in_flight: tuple[str, str, str] | None = None  # (id, type, app), never the mail
         self._last_call = float("-inf")
 
     def submit(self, mail: OutboundMail) -> Literal["queued", "suppressed"]:
         """Synchronous (no await). Raises `DispatcherClosed`/`QueueFull` or `ValueError`."""
-        if self._closing or (self._worker is not None and self._worker.done()):
+        if self._closing or self._stopped or (self._worker is not None and self._worker.done()):
             raise DispatcherClosed
         if mail.id in self._status:
             raise ValueError("duplicate message id")
@@ -141,13 +142,21 @@ class Dispatcher:
         return "queued"
 
     def start(self) -> None:
-        if self._worker is None and not self._closing:
+        if self._worker is None and not self._closing and not self._stopped:
             self._worker = asyncio.create_task(self._run(), name="mail-dispatcher")
             self._worker.add_done_callback(self._on_worker_done)
 
     def _on_worker_done(self, task: "asyncio.Task[None]") -> None:
         """The worker died on its own: stop accepting, log the type only, release the mail."""
         if task.cancelled():
+            if self._closing:  # `aclose`'s own cancel
+                return
+            self._stopped = True
+            ref, self._in_flight = self._in_flight, None
+            if ref is not None:
+                self._drop(ref[0])  # `dropped`: it may have been sent (§7.2)
+            self._log(logging.ERROR, "dispatcher_stopped", exc_type="CancelledError")
+            self._worker = None  # the cancelled task's traceback holds the mail
             return
         exc = task.exception()  # marks it retrieved, so asyncio never logs its message
         if exc is None:
@@ -175,7 +184,6 @@ class Dispatcher:
         `dropped` may have been sent.
         """
         self._closing = True
-        in_flight_id: str | None = None
         worker, self._worker = self._worker, None  # a finished task keeps its traceback alive
         try:
             if worker is not None and not worker.done():
@@ -184,14 +192,15 @@ class Dispatcher:
         finally:
             try:
                 if worker is not None and not worker.done():
-                    if self._in_flight is not None:
-                        in_flight_id = self._in_flight[0]
                     worker.cancel()  # also interrupts a backoff sleep longer than the drain
                     # gather, not suppress(CancelledError): a cancel aimed at us still propagates
                     await asyncio.gather(worker, return_exceptions=True)
             finally:
                 del worker
-                self._drop_all(in_flight_id)
+                # Read after the worker ended: a task that ended cancelled keeps `_in_flight`
+                # set, also when a stray cancel landed during the drain.
+                ref, self._in_flight = self._in_flight, None
+                self._drop_all(ref[0] if ref is not None else None)
 
     def _drop_all(self, in_flight_id: str | None) -> None:
         dropped = 0

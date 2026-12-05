@@ -337,7 +337,7 @@ async def test_cancelled_error_propagates(h: Harness) -> None:
     with pytest.raises(asyncio.CancelledError):
         await worker
     assert len(t.calls) == 1
-    assert h.status("m1") == "queued"  # not retried, not marked
+    assert h.status("m1") == "dropped"  # not retried; a stray cancel drops the in-flight mail
 
 
 async def test_worker_skips_non_queued_record(h: Harness) -> None:
@@ -752,3 +752,83 @@ async def test_suppressed_check_after_duplicate_and_size(h: Harness) -> None:
         d.submit(_mail())
     with pytest.raises(ValueError, match="message too large"):
         d.submit(_mail("m3", body=SENTINEL * (100 * 1024)))
+
+
+async def test_stray_cancel_logs_and_drops_in_flight(
+    h: Harness, caplog: pytest.LogCaptureFixture
+) -> None:
+    d = h.make(FakeTransport(["block"]))
+    mail = _mail("m1")
+    ref = weakref.ref(mail)
+    d.submit(mail)
+    d.submit(_mail("m2"))
+    del mail
+    d.start()
+    await _spin()
+    assert d._worker is not None
+    d._worker.cancel()
+    await _spin()
+    gc.collect()
+    assert _lines(caplog, "dispatcher_stopped") == ["dispatcher_stopped exc_type=CancelledError"]
+    assert set(KEY_RE.findall("dispatcher_stopped exc_type=CancelledError")) <= ALLOWED_KEYS
+    assert (h.status("m1"), h.status("m2")) == ("dropped", "queued")
+    assert ref() is None
+    assert d._closing is False
+    assert d._worker is None
+    assert d._in_flight is None
+    with pytest.raises(DispatcherClosed):
+        d.submit(_mail("m3"))
+    await d.aclose(timeout=0)
+    assert _lines(caplog, "mail_dropped") == ["mail_dropped reason=shutdown count=1"]
+    assert h.status("m2") == "dropped"
+    assert SENTINEL not in caplog.text
+
+
+async def test_start_refused_after_stray_cancel(h: Harness) -> None:
+    d = h.make()
+    d.start()
+    await _spin()
+    assert d._worker is not None
+    d._worker.cancel()
+    await _spin()
+    d.start()
+    assert d._worker is None
+
+
+async def test_stray_cancel_during_aclose_drain_drops_in_flight(h: Harness) -> None:
+    d = h.make(FakeTransport(["block"]))
+    d.submit(_mail("m1"))
+    d.start()
+    await _spin()
+    worker = d._worker
+    assert worker is not None
+    closer = asyncio.create_task(d.aclose(timeout=1))
+    await _spin()
+    worker.cancel()  # from outside, while `aclose` is draining
+    await asyncio.wait_for(closer, 5)
+    assert h.status("m1") == "dropped"
+
+
+class _BrokenStore(StatusStore):
+    def update(self, mail_id: str, **changes: Any) -> bool:
+        if changes.get("last_error_kind") == "internal":
+            raise RuntimeError(SENTINEL)
+        return super().update(mail_id, **changes)
+
+
+async def test_bookkeeping_error_does_not_end_worker(
+    h: Harness, caplog: pytest.LogCaptureFixture
+) -> None:
+    h.store = _BrokenStore(now=lambda: NOW)
+    t = FakeTransport([_internal, None])
+    d = h.make(t)
+    d.submit(_mail("a"))
+    d.submit(_mail("b"))
+    d.start()
+    await _settle(d)
+    assert h.status("b") == "sent"
+    assert d._worker is not None
+    assert not d._worker.done()
+    assert d._in_flight is None
+    assert d.submit(_mail("c")) == "queued"
+    assert SENTINEL not in caplog.text
