@@ -40,6 +40,9 @@ docs/spec-v1.md §7.1 (pause), §7.3, §6.2 (`/v1/status`), §8 (`ALERT_ZALO_*`)
 ## Technical notes
 - Zalo bot API host must be reachable from the production server; token only in the deploy env (ming-todo M-3)
 
+## Technical notes (added 2026-12-05)
+- The `/health/ready` 503 branch cannot be reached in a deployed app since MAIL-003c builds the transport at startup (fail fast); ready-degraded must cover it (batch 2026-12-05-1 Q33d).
+
 ## Test plan
 - Unit with fake clock, fake transport and fake alert client
 - Manual: force `quota` with a fake transport in local and watch `/v1/status`

@@ -36,3 +36,6 @@ IDENTITY_* links point at the app the user came from (org-admin-api ADR-0007 §2
 
 ## D10 — `Identifier` leaf type (addendum to D5) (2026-12-05, Ming, batch 2026-12-05-1 Q25)
 Machine identifiers that are not free text (calechip `org_code`, `event.id`, `guest_token`) use a new leaf type `Identifier`: ASCII only, an anchored full-match pattern and `max_length` are both required, no NFKC and no whitespace stripping. The registry walker refuses an `Identifier` without a pattern. `PlainText` stays the only free-text type. An after-mode `model_validator` that only compares fields (e.g. `end_date >= start_date`) is allowed under D5 (Q26).
+
+## D11 — Addendum to D2/D7: exception class fields (2026-12-05, Ming, batch 2026-12-05-1 Q32)
+`dispatcher_stopped` (worker died or was cancelled outside an orderly close) and `asyncio_error` (loop exception handler) carry `exc_type` (class name only). The app log formatter drops `exc_info`/`stack_info` and appends only ` exc_type=<class>` when a record carried an exception (Q28). Same rules as D7: never a message, traceback, address, data, subject or reply text.

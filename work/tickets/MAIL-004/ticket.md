@@ -45,6 +45,9 @@ docs/spec-v1.md §6.1, §6.2, §7.2; decisions M8, M11, M13 (one recipient).
 - Files: `app/api/v1/messages.py`, `app/core/idempotency.py`
 - Hash the canonical body for idempotency comparison; never store the raw body beyond the queue
 
+## Technical notes (added 2026-12-05)
+- Build `OutboundMail` only from registry-validated `type` and `app` (log-injection guard; MAIL-003c consult, batch 2026-12-05-1 Q33c). Use `request.app.state.dispatcher` / `request.app.state.status_store` (set by MAIL-003c) and the `running_app` test fixture.
+
 ## Test plan
 - API tests with httpx and the fake transport
 - Manual: curl example from spec §9 against Mailpit
