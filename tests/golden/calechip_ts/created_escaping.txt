@@ -1,0 +1,16 @@
+Hi <b>x</b> & "q" 'a',
+
+<i>y</i> & "r" 'b' announced <b>x</b> & "q" 'a'.
+There's a new event on the team calendar.
+
+<b>x</b> & "q" 'a'
+12 Oct 2026 (Monday)
+<u>z</u> & "s" 'c'
+
+View event: https://calechip.example.test/acme-test/events/00000000-0000-4000-8000-000000000014
+
+You got this email because you are on CaleChip. Event email can be turned off on your Profile.
+Turn event email off: https://calechip.example.test/acme-test/profile
+
+MMLabs: https://mmlabs.online
+CaleChip: https://calechip.example.test

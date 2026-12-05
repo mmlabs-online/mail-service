@@ -1,0 +1,4 @@
+{%- from "calechip/_text.txt.j2" import text, member_footer -%}
+{%- call text("Hi " ~ recipient_name ~ ",", "You were removed from " ~ event.name ~ ".", "You're no longer on the list for this event.", "View event", event, _computed) -%}
+{{ member_footer(_computed.profile_url) }}
+{%- endcall -%}
