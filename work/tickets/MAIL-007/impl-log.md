@@ -230,3 +230,19 @@ open(sys.argv[1], "a").write("\n")
 - Goldens: unchanged (no output changed). No out-of-plan files.
 - Deviation: the marker reads the field pattern from the string core schema built so far; if `IDENTIFIER` is placed before `StringConstraints` in `Annotated`, the second full match is skipped (the ASCII and whitespace checks still run, and the walker still requires the pattern).
 - Checks: `make check` exit 0. ruff "All checks passed!", format clean, mypy "Success: no issues found", pytest **808 passed, 1 xfailed** (was 755 passed, 1 xfailed).
+
+## Attempt 2 rework — 2026-12-05 (MAIL-007a)
+
+| Issue | Commit | Fix and tests |
+|---|---|---|
+| 1 (should-fix, Python/Rust regex mismatch) | `3d49898` | `model.py`: new `_compiles`; `_check_identifier` refuses any pattern Python `re` cannot compile (same error message). `identifier.py`: dropped the redundant `re.fullmatch` (and the `re` import); the marker now checks only ASCII, printable and no whitespace, and the docstrings say the pattern is enforced by pydantic's `StringConstraints` and the walker's pattern-shape refusals. Test: param `python_incompatible` (`^\p{Ll}+$`) in `test_identifier_misdefined_refused`. No test depended on the fullmatch. |
+| 2 (should-fix, untested printable guard) | `3d49898` | `test_identifier_loose_class_still_refuses_space_control_and_newline` (renamed) gains `"a\x00b"` and `"a\x7fb"`, both `["identifier_invalid"]`. |
+| 3 (should-fix, untested origin canonical check) | `e012d84` | `tests/test_config.py`: `BAD_CANONICAL_ORIGINS` gains `https://calechip.example.test?`, `...#` and `HTTPS://calechip.example.test` (run by `test_app_origins_bad_origin_rejected` and `test_app_url`). |
+| Nit (out-of-plan files) | this commit | See below. |
+
+### Out-of-plan files (corrects Attempt 1's "None")
+- `tests/test_config.py`: test-only change (new bad-origin cases and the config-gate tests from the Attempt 1 rework), not in the plan's file list.
+- `parse_origin` (in `app/render/links.py`, a plan file) is now stricter. It is used by the config gate for **every** app (simap too), so startup refuses any non-canonical `MAIL_APP_ORIGINS` entry (ASCII DNS host, no `_`, no trailing dot, no `?`/`#`, no path, no uppercase scheme). Confirm every staging and production entry is canonical before deploying.
+
+### Checks
+`make check` exit 0: "All checks passed!", "99 files already formatted", "Success: no issues found in 41 source files", `815 passed, 1 xfailed` (808 + 1 identifier param + 6 origin params; the 2 control-char values are inside one test).
