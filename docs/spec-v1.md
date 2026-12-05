@@ -123,16 +123,16 @@ Each type is one Python definition, so schema, template and policy are reviewed 
 
 ```python
 # app/registry/simap.py
-class Device(BaseModel):
-    name: str = Field(max_length=100)
-    code: str | None = Field(default=None, max_length=50)
-    type: str | None = Field(default=None, max_length=50)
+class Device(MailData):
+    name: PlainText = Field(max_length=100)
+    code: PlainText | None = Field(default=None, max_length=50)
+    type: PlainText | None = Field(default=None, max_length=50)
 
-class DeviceAssignData(BaseModel):
-    member_name: str = Field(max_length=100)
+class DeviceAssignData(MailData):
+    member_name: PlainText = Field(max_length=100)
     device: Device
-    assigned_by: str = Field(max_length=100)
-    assigned_at: datetime
+    assigned_by: PlainText = Field(max_length=100)
+    assigned_at: AwareDatetime
     link: HttpUrl | None = None          # checked against simap's registered origins
 
 register(MailType(
@@ -337,7 +337,7 @@ Never call it from browser code: the credential is server-side only.
 1. Pick the name `<PREFIX>_<EVENT>`; the prefix must belong to your app.
 2. In mail-service: data model + `register(...)` in `app/registry/<app>.py`, templates in
    `templates/<app>/`, golden test. PR (Medium unless it touches High paths).
-3. Check the render with `POST /v1/preview` on staging.
+3. Check the render with `POST /v1/preview` on staging. This waits for MAIL-006 (D4): until then staging refuses the caller stub, so preview only works in `local`/`test`.
 4. Release mail-service, then ship the caller change.
 
 ## 10. Plan

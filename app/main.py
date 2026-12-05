@@ -1,5 +1,6 @@
 from fastapi import FastAPI
 
+from app.api.v1 import build_v1_router
 from app.core.config import Settings, get_settings
 from app.core.errors import UnhandledErrorMiddleware, register_error_handlers
 from app.core.request_id import RequestIdMiddleware
@@ -25,6 +26,7 @@ def create_app(settings: Settings | None = None, registry: Registry | None = Non
     app.state.registry = registry or build_registry()  # a bad type definition stops startup
     register_error_handlers(app)
     app.include_router(health_router)
+    app.include_router(build_v1_router(settings))
     return app
 
 

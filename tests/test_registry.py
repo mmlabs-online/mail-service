@@ -1,6 +1,27 @@
-import pytest
-from pydantic import Field, HttpUrl
+from datetime import date, datetime
+from decimal import Decimal
+from enum import StrEnum
+from typing import Annotated, Any, Literal
 
+import pytest
+from pydantic import (
+    AnyHttpUrl,
+    AnyUrl,
+    AwareDatetime,
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    HttpUrl,
+    PlainValidator,
+    SecretStr,
+    WrapValidator,
+    constr,
+    create_model,
+    field_validator,
+)
+
+from app.mail.text import PlainText
 from app.main import create_app
 from app.registry import MailData, MailType, Registry, RegistryError, build_registry
 from app.render.env import Renderer
@@ -48,7 +69,7 @@ class _Nested(MailData):
 
 class _WithNested(MailData):
     event: _Nested
-    name: str
+    name: PlainText = Field(max_length=100)
 
 
 class _InList(MailData):
@@ -72,7 +93,7 @@ def test_nested_link_field_accepted(test_renderer: Renderer) -> None:
 
 
 def test_url_inside_list_rejected(test_renderer: Renderer) -> None:
-    with pytest.raises(RegistryError, match="containers"):
+    with pytest.raises(RegistryError, match="allowed type"):
         build_registry([_t(data=_InList, link_fields=())], test_renderer)
 
 
@@ -87,8 +108,6 @@ def test_bad_subject_syntax_rejected(test_renderer: Renderer) -> None:
 
 
 def test_data_must_subclass_maildata(test_renderer: Renderer) -> None:
-    from pydantic import BaseModel
-
     class Plain(BaseModel):
         x: str = Field(default="")
 
@@ -111,3 +130,171 @@ def test_schema_cached_forbids_extra(example_registry: Registry) -> None:
     schema = example_registry.schema("SIMAP_EXAMPLE_NOTICE")
     assert schema["additionalProperties"] is False
     assert example_registry.schema("SIMAP_EXAMPLE_NOTICE") is schema
+
+
+class _Item(MailData):
+    link: HttpUrl
+
+
+class _Nested2(MailData):
+    x: str
+
+
+class _SelfRef(MailData):
+    child: "_SelfRef | None" = None
+
+
+def _model(**fields: object) -> type[MailData]:
+    return create_model("M", __base__=MailData, **fields)  # type: ignore[call-overload,no-any-return]
+
+
+_REFUSED: list[tuple[str, object]] = [
+    ("str", str),
+    ("constr", constr(max_length=5)),
+    # `EmailStr` is not exercised: it needs `email-validator`, which is not installed; it is
+    # refused by the same default-deny branch as the rows here.
+    ("bare_str_max_length", Annotated[str, Field(max_length=5)]),
+    ("float", float),
+    ("naive_datetime", datetime),
+    ("any_url", AnyUrl),
+    ("any_http_url", AnyHttpUrl),
+    ("secret", SecretStr),
+    ("any", Any),
+    ("plain_base_model", BaseModel),
+    ("list_plain_text", list[PlainText]),
+    ("list_item", list[_Item]),
+    ("dict", dict[str, int]),
+    ("tuple", tuple[int, ...]),
+    ("union", int | PlainText),
+]
+
+
+@pytest.mark.parametrize(("label", "annotation"), _REFUSED, ids=[r[0] for r in _REFUSED])
+def test_leaf_allowlist_refuses(test_renderer: Renderer, label: str, annotation: object) -> None:
+    data = _model(x=(annotation, ...))
+    with pytest.raises(RegistryError, match=r"must be PlainText or an allowed type") as exc:
+        build_registry([_t(data=data, link_fields=())], test_renderer)
+    assert "x" in str(exc.value)
+
+
+def test_leaf_allowlist_refuses_nested_path(test_renderer: Renderer) -> None:
+    data = _model(event=(_Nested2, ...))
+    with pytest.raises(RegistryError, match=r"event\.x"):
+        build_registry([_t(data=data, link_fields=())], test_renderer)
+
+
+class _Color(StrEnum):
+    RED = "red"
+
+
+class _Everything(MailData):
+    count: int
+    flag: bool
+    amount: Decimal
+    day: date
+    at: AwareDatetime
+    kind: Literal["a", "b"]
+    color: _Color
+    name: PlainText = Field(max_length=10)
+    nick: PlainText | None = Field(default=None, max_length=10)
+    event: _Nested | None = None
+    link: HttpUrl | None = None
+
+
+def test_leaf_allowlist_accepts(test_renderer: Renderer) -> None:
+    build_registry(
+        [_t(data=_Everything, link_fields=("link", "event.link"))],
+        test_renderer,
+    )
+
+
+def test_plain_text_needs_max_length(test_renderer: Renderer) -> None:
+    for annotation in (PlainText, PlainText | None):
+        data = _model(x=(annotation, ...))
+        with pytest.raises(RegistryError, match="needs max_length"):
+            build_registry([_t(data=data, link_fields=())], test_renderer)
+
+
+def test_recursive_model_refused(test_renderer: Renderer) -> None:
+    with pytest.raises(RegistryError, match="recursive"):
+        build_registry([_t(data=_SelfRef, link_fields=())], test_renderer)
+
+
+class _AllowExtra(MailData):
+    model_config = ConfigDict(extra="allow", frozen=True, hide_input_in_errors=True)
+    n: int
+
+
+class _ShowInput(MailData):
+    model_config = ConfigDict(extra="forbid", frozen=True, hide_input_in_errors=False)
+    n: int
+
+
+@pytest.mark.parametrize("bad", [_AllowExtra, _ShowInput])
+def test_model_config_checked_top_level(test_renderer: Renderer, bad: type[MailData]) -> None:
+    with pytest.raises(RegistryError, match=r"<root> must keep extra='forbid'"):
+        build_registry([_t(data=bad, link_fields=())], test_renderer)
+
+
+@pytest.mark.parametrize("bad", [_AllowExtra, _ShowInput])
+def test_model_config_checked_nested(test_renderer: Renderer, bad: type[MailData]) -> None:
+    data = _model(event=(bad, ...))
+    with pytest.raises(RegistryError, match=r"data model event must keep extra='forbid'"):
+        build_registry([_t(data=data, link_fields=())], test_renderer)
+
+
+@pytest.mark.parametrize("max_length", [0, 2001, 10**9])
+def test_plain_text_max_length_bounds(test_renderer: Renderer, max_length: int) -> None:
+    data = _model(x=(PlainText, Field(max_length=max_length)))
+    with pytest.raises(RegistryError, match=r"max_length must be 1\.\.2000"):
+        build_registry([_t(data=data, link_fields=())], test_renderer)
+
+
+@pytest.mark.parametrize("max_length", [1, 2000])
+def test_plain_text_max_length_bounds_accepted(test_renderer: Renderer, max_length: int) -> None:
+    data = _model(x=(PlainText, Field(max_length=max_length)))
+    build_registry([_t(data=data, link_fields=())], test_renderer)
+
+
+_BAD_VALIDATORS: list[tuple[str, object]] = [
+    ("before", Annotated[int, BeforeValidator(lambda v: v)]),
+    ("plain", Annotated[int, PlainValidator(lambda v: v)]),
+    ("wrap", Annotated[int, WrapValidator(lambda v, h: v)]),
+    ("plain_text_before", Annotated[PlainText, BeforeValidator(lambda v: v), Field(max_length=5)]),
+]
+
+
+@pytest.mark.parametrize(
+    ("label", "annotation"), _BAD_VALIDATORS, ids=[b[0] for b in _BAD_VALIDATORS]
+)
+def test_field_metadata_validators_refused(
+    test_renderer: Renderer, label: str, annotation: object
+) -> None:
+    data = _model(x=(annotation, ...))
+    with pytest.raises(RegistryError, match=r"before, plain or wrap validator"):
+        build_registry([_t(data=data, link_fields=())], test_renderer)
+
+
+@pytest.mark.parametrize("mode", ["plain", "wrap"])
+def test_decorator_validators_refused(test_renderer: Renderer, mode: str) -> None:
+    if mode == "plain":
+
+        @field_validator("name", mode="plain")
+        @classmethod
+        def check(cls, v: object) -> object:
+            return v
+    else:
+
+        @field_validator("name", mode="wrap")
+        @classmethod
+        def check(cls, v: object, handler: object) -> object:
+            return v
+
+    data = create_model(
+        "M",
+        __base__=MailData,
+        __validators__={"check": check},
+        name=(PlainText, Field(max_length=5)),
+    )
+    with pytest.raises(RegistryError, match=r"plain or wrap field validator"):
+        build_registry([_t(data=data, link_fields=())], test_renderer)

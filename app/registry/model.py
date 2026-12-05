@@ -4,13 +4,26 @@ import re
 import types
 import typing
 from dataclasses import dataclass
+from datetime import date
+from decimal import Decimal
+from enum import Enum
 from typing import Any, Literal
 
+import annotated_types
 from jinja2 import Template, TemplateSyntaxError
 from jinja2.exceptions import TemplateNotFound
-from pydantic import BaseModel, ConfigDict, HttpUrl
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    HttpUrl,
+    PlainValidator,
+    WrapValidator,
+)
 
 from app.mail.apps import APP_PREFIXES
+from app.mail.text import is_own_validator, is_plain_text
 from app.mail.types import Priority
 from app.render.env import Renderer
 
@@ -55,28 +68,58 @@ def _unwrap(annotation: Any) -> tuple[Any, bool]:
     return annotation, False
 
 
-def _is_model(annotation: Any) -> bool:
-    return isinstance(annotation, type) and issubclass(annotation, BaseModel)
+MAX_PLAIN_TEXT_LENGTH = 2000
+_SCALARS: tuple[Any, ...] = (int, bool, Decimal, date, AwareDatetime)  # identity, not subclass
 
 
-def _contains_url(annotation: Any) -> bool:
-    if annotation is HttpUrl:
-        return True
-    return any(_contains_url(a) for a in typing.get_args(annotation))
-
-
-def _url_paths(model: type[BaseModel], prefix: str, name: str) -> set[str]:
-    """Dotted paths of every HttpUrl field; an HttpUrl inside a container is refused."""
+def _leaf_paths(model: type[MailData], prefix: str, name: str, seen: frozenset[Any]) -> set[str]:
+    """Default-deny walk of a data model: returns the HttpUrl paths, raises on any other leaf."""
+    seen = seen | {model}
+    where = prefix.rstrip(".") or "<root>"
+    config = model.model_config
+    if config.get("extra") != "forbid" or config.get("hide_input_in_errors") is not True:
+        raise RegistryError(
+            f"{name}: data model {where} must keep extra='forbid' and hide_input_in_errors=True"
+        )
+    if any(
+        d.info.mode in ("plain", "wrap")
+        for d in model.__pydantic_decorators__.field_validators.values()
+    ):
+        raise RegistryError(f"{name}: data model {where} has a plain or wrap field validator")
     found: set[str] = set()
     for field_name, info in model.model_fields.items():
         path = f"{prefix}{field_name}"
         inner, _ = _unwrap(info.annotation)
+        metadata = list(info.metadata)
+        if typing.get_origin(inner) is typing.Annotated:
+            inner, *extra = typing.get_args(inner)
+            metadata += extra
+        if any(
+            isinstance(m, BeforeValidator | PlainValidator | WrapValidator)
+            and not is_own_validator(m)
+            for m in metadata
+        ):
+            raise RegistryError(f"{name}: field {path} has a before, plain or wrap validator")
         if inner is HttpUrl:
             found.add(path)
-        elif _is_model(inner):
-            found |= _url_paths(inner, f"{path}.", name)
-        elif _contains_url(inner):
-            raise RegistryError(f"{name}: URL fields inside containers are not supported ({path})")
+        elif inner is str and is_plain_text(metadata):
+            limits = [m.max_length for m in metadata if isinstance(m, annotated_types.MaxLen)]
+            if not limits:
+                raise RegistryError(f"{name}: PlainText field {path} needs max_length")
+            if not all(1 <= n <= MAX_PLAIN_TEXT_LENGTH for n in limits):
+                raise RegistryError(
+                    f"{name}: PlainText field {path} max_length must be 1..{MAX_PLAIN_TEXT_LENGTH}"
+                )
+        elif isinstance(inner, type) and issubclass(inner, MailData):
+            if inner in seen:
+                raise RegistryError(f"{name}: recursive data models are not supported ({path})")
+            found |= _leaf_paths(inner, f"{path}.", name, seen)
+        elif not (
+            any(inner is s for s in _SCALARS)
+            or typing.get_origin(inner) is Literal
+            or (isinstance(inner, type) and issubclass(inner, Enum))
+        ):
+            raise RegistryError(f"{name}: field {path} must be PlainText or an allowed type")
     return found
 
 
@@ -113,7 +156,7 @@ class Registry:
     @staticmethod
     def _check_links(mail_type: MailType) -> None:
         name = mail_type.name
-        urls = _url_paths(mail_type.data, "", name)
+        urls = _leaf_paths(mail_type.data, "", name, frozenset())
         for path in mail_type.link_fields:
             if path not in urls:
                 raise RegistryError(f"{name}: link field {path} is not a URL field")
