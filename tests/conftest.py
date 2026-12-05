@@ -1,13 +1,16 @@
 import smtplib
 import socket
 from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
 import pytest
+from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 
 from app.core.config import Settings
+from app.delivery.transports import Transport
 from app.main import create_app
 from app.registry import Registry, build_registry
 from app.render.env import TEMPLATES_DIR, Renderer
@@ -55,6 +58,19 @@ def _clean_env(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def make_settings(**overrides: Any) -> Settings:
     return Settings(**overrides)
+
+
+@asynccontextmanager
+async def running_app(
+    settings: Settings | None = None,
+    *,
+    transport: Transport | None = None,
+    registry: Registry | None = None,
+) -> AsyncIterator[FastAPI]:
+    """The app with its lifespan running. Not `TestClient`: it runs the lifespan on its own loop."""
+    app = create_app(settings or make_settings(), registry, transport=transport)
+    async with app.router.lifespan_context(app):
+        yield app
 
 
 MakeClient = Callable[..., AsyncClient]

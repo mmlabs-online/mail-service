@@ -3,9 +3,10 @@
 from functools import lru_cache
 from typing import Literal, Self
 
-from pydantic import Field, SecretStr, model_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from app.delivery.mail import parse_single_recipient
 from app.mail.apps import APP_KEYS
 from app.render.links import parse_origin
 
@@ -31,10 +32,11 @@ class Settings(BaseSettings):
     mail_transport: Literal["console", "mailpit", "gmail"] = "console"
     smtp_host: str = "smtp.gmail.com"
     smtp_port: int = Field(default=587, ge=1, le=65535)
-    smtp_username: str | None = None
+    smtp_username: str | None = Field(default=None, repr=False)
     smtp_password: SecretStr | None = None
-    mail_from: str | None = None
-    mail_recipient_allowlist: list[str] = Field(default_factory=list)  # JSON list in the env
+    mail_from: str | None = Field(default=None, repr=False)
+    # JSON list in the env; `repr=False` keeps the addresses out of `repr(settings)` (R1).
+    mail_recipient_allowlist: list[str] = Field(default_factory=list, repr=False)
     mailpit_host: str = "localhost"
     mailpit_port: int = Field(default=1025, ge=1, le=65535)
 
@@ -54,6 +56,41 @@ class Settings(BaseSettings):
         return self.app_env != "production"
 
     @property
+    def recipient_allowlist(self) -> frozenset[str] | None:
+        """The allowlist the dispatcher enforces. An empty frozenset suppresses everything.
+
+        `None` means no allowlist. Staging with a non-console transport fails closed: if the
+        entries were emptied after validation, nothing may be sent.
+        """
+        if self.app_env == "production":
+            return None
+        if self.mail_recipient_allowlist:
+            return frozenset(self.mail_recipient_allowlist)
+        if self.app_env == "staging" and self.mail_transport != "console":
+            return frozenset()
+        return None
+
+    @field_validator("mail_recipient_allowlist", mode="after")
+    @classmethod
+    def _normalise_allowlist(cls, entries: list[str]) -> list[str]:
+        """ASCII check before `lower()` (the Kelvin sign lowercases to ASCII `k`). Fixed message."""
+        normalised: set[str] = set()
+        ok = True
+        for raw in entries:
+            entry = raw.strip()
+            try:
+                if not entry.isascii():
+                    raise ValueError
+                normalised.add(parse_single_recipient(entry).lower())
+            except ValueError:
+                ok = False
+        if not ok:  # raised outside the handler: nothing is chained (R1)
+            raise ValueError(
+                "MAIL_RECIPIENT_ALLOWLIST entries must each be one plain ASCII address"
+            )
+        return sorted(normalised)
+
+    @property
     def transport_configured(self) -> bool:
         if self.mail_transport == "gmail":
             return bool(self.smtp_username and self.smtp_password and self.mail_from)
@@ -66,6 +103,8 @@ class Settings(BaseSettings):
             return self
         if self.mail_transport != "gmail":
             raise ValueError("MAIL_TRANSPORT must be gmail in production")
+        if self.mail_recipient_allowlist:
+            raise ValueError("MAIL_RECIPIENT_ALLOWLIST must not be set in production")
         required: list[tuple[str, object]] = [
             ("SMTP_USERNAME", self.smtp_username),
             ("SMTP_PASSWORD", self.smtp_password),
@@ -98,11 +137,11 @@ class Settings(BaseSettings):
     def _staging_allowlist_gate(self) -> Self:
         if (
             self.app_env == "staging"
-            and self.mail_transport == "gmail"
+            and self.mail_transport != "console"
             and not self.mail_recipient_allowlist
         ):
             raise ValueError(
-                "MAIL_RECIPIENT_ALLOWLIST must be set in staging when MAIL_TRANSPORT=gmail"
+                "MAIL_RECIPIENT_ALLOWLIST must be set in staging unless MAIL_TRANSPORT=console"
             )
         return self
 

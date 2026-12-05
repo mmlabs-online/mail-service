@@ -20,6 +20,7 @@ from datetime import UTC, datetime
 from email.utils import format_datetime, make_msgid
 from typing import Literal
 
+from app.delivery.allowlist import AllowlistTransport, RecipientNotAllowed, recipient_allowed
 from app.delivery.errors import MailDeliveryError
 from app.delivery.mail import OutboundMail
 from app.delivery.status import StatusRecord, StatusStore
@@ -59,8 +60,13 @@ class Dispatcher:
         rand: Callable[[], float] = random.random,  # jitter only, not security
         now: Callable[[], datetime] = lambda: datetime.now(UTC),
         max_size: int = QUEUE_MAX,
+        allowlist: frozenset[str] | None = None,
     ) -> None:
-        self._transport = transport
+        # With an allowlist the dispatcher only ever holds the wrapper (D6, R5).
+        self._allowlist = allowlist
+        self._transport: Transport = (
+            AllowlistTransport(transport, allowlist) if allowlist is not None else transport
+        )
         self._status = status
         self._msgid_domain = msgid_domain
         self._clock = clock
@@ -72,13 +78,14 @@ class Dispatcher:
         )
         self._seq = itertools.count()
         self._closing = False
+        self._stopped = False  # the worker ended outside `aclose` (a stray cancel)
         self._worker: asyncio.Task[None] | None = None
         self._in_flight: tuple[str, str, str] | None = None  # (id, type, app), never the mail
         self._last_call = float("-inf")
 
     def submit(self, mail: OutboundMail) -> Literal["queued", "suppressed"]:
         """Synchronous (no await). Raises `DispatcherClosed`/`QueueFull` or `ValueError`."""
-        if self._closing or (self._worker is not None and self._worker.done()):
+        if self._closing or self._stopped or (self._worker is not None and self._worker.done()):
             raise DispatcherClosed
         if mail.id in self._status:
             raise ValueError("duplicate message id")
@@ -91,6 +98,21 @@ class Dispatcher:
             raise ValueError("message not serialisable")
         if size > MAX_MESSAGE_BYTES:
             raise ValueError("message too large")
+        if self._allowlist is not None and not recipient_allowed(mail.to, self._allowlist):
+            self._status.add(
+                StatusRecord(
+                    id=mail.id,
+                    type=mail.type,
+                    app=mail.app,
+                    status="suppressed",
+                    attempts=0,
+                    last_error_kind=None,
+                    created_at=self._now(),
+                    sent_at=None,
+                )
+            )
+            self._log(logging.INFO, "mail_suppressed", mail)
+            return "suppressed"
         msg = mail.message
         if msg["Message-ID"] is None:
             msg["Message-ID"] = make_msgid(domain=self._msgid_domain)
@@ -120,13 +142,21 @@ class Dispatcher:
         return "queued"
 
     def start(self) -> None:
-        if self._worker is None and not self._closing:
+        if self._worker is None and not self._closing and not self._stopped:
             self._worker = asyncio.create_task(self._run(), name="mail-dispatcher")
             self._worker.add_done_callback(self._on_worker_done)
 
     def _on_worker_done(self, task: "asyncio.Task[None]") -> None:
         """The worker died on its own: stop accepting, log the type only, release the mail."""
         if task.cancelled():
+            if self._closing:  # `aclose`'s own cancel
+                return
+            self._stopped = True
+            ref, self._in_flight = self._in_flight, None
+            # `dropped`: the in-flight mail may have been sent (§7.2); the queue is released too
+            self._drop_all(ref[0] if ref is not None else None)
+            self._log(logging.ERROR, "dispatcher_stopped", exc_type="CancelledError")
+            self._worker = None  # the cancelled task's traceback holds the mail
             return
         exc = task.exception()  # marks it retrieved, so asyncio never logs its message
         if exc is None:
@@ -154,7 +184,6 @@ class Dispatcher:
         `dropped` may have been sent.
         """
         self._closing = True
-        in_flight_id: str | None = None
         worker, self._worker = self._worker, None  # a finished task keeps its traceback alive
         try:
             if worker is not None and not worker.done():
@@ -163,14 +192,15 @@ class Dispatcher:
         finally:
             try:
                 if worker is not None and not worker.done():
-                    if self._in_flight is not None:
-                        in_flight_id = self._in_flight[0]
                     worker.cancel()  # also interrupts a backoff sleep longer than the drain
                     # gather, not suppress(CancelledError): a cancel aimed at us still propagates
                     await asyncio.gather(worker, return_exceptions=True)
             finally:
                 del worker
-                self._drop_all(in_flight_id)
+                # Read after the worker ended: a task that ended cancelled keeps `_in_flight`
+                # set, also when a stray cancel landed during the drain.
+                ref, self._in_flight = self._in_flight, None
+                self._drop_all(ref[0] if ref is not None else None)
 
     def _drop_all(self, in_flight_id: str | None) -> None:
         dropped = 0
@@ -232,12 +262,19 @@ class Dispatcher:
             self._last_call = self._clock()
             kind: str | None = None
             code: int | None = None
+            suppressed = False
             try:
                 # No timeout wrapper: the SMTP timeout is the only one, and a normal return is
                 # `sent` even if QUIT failed afterwards.
                 await self._transport.send(mail)
             except MailDeliveryError as exc:
                 kind, code = exc.kind, exc.smtp_code
+            except RecipientNotAllowed:  # the wrapper refused before any send: never retried
+                suppressed = True
+            if suppressed:
+                self._status.update(mail.id, status="suppressed")
+                self._log(logging.INFO, "mail_suppressed", mail)
+                return
             if kind is None:
                 self._status.update(mail.id, status="sent", attempts=attempt, sent_at=self._now())
                 self._log(logging.INFO, "mail_sent", mail, attempt=attempt)

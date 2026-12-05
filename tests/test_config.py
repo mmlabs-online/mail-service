@@ -2,6 +2,7 @@ import json
 
 import pytest
 from pydantic import ValidationError
+from pydantic_settings.exceptions import SettingsError
 
 from app.core.config import Settings
 from tests.conftest import PRODUCTION_ENV
@@ -59,7 +60,6 @@ def test_production_error_names_not_values(monkeypatch: pytest.MonkeyPatch) -> N
         SMTP_PASSWORD=SENTINEL,
         ORG_ADMIN_CREDENTIAL=SENTINEL,
         ALERT_ZALO_BOT_TOKEN=SENTINEL,
-        MAIL_RECIPIENT_ALLOWLIST=f'["{SENTINEL}@example.com"]',
     )
     with pytest.raises(ValidationError) as exc:
         Settings()
@@ -84,14 +84,6 @@ def test_production_complete_ok(monkeypatch: pytest.MonkeyPatch) -> None:
     assert s.docs_enabled is False
 
 
-def test_staging_gmail_requires_allowlist(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("APP_ENV", "staging")
-    monkeypatch.setenv("MAIL_TRANSPORT", "gmail")
-    with pytest.raises(ValidationError) as exc:
-        Settings()
-    assert "MAIL_RECIPIENT_ALLOWLIST" in str(exc.value)
-
-
 def test_staging_gmail_error_hides_allowlist_entries(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("APP_ENV", "staging")
     monkeypatch.setenv("MAIL_TRANSPORT", "gmail")
@@ -101,10 +93,135 @@ def test_staging_gmail_error_hides_allowlist_entries(monkeypatch: pytest.MonkeyP
     assert SENTINEL not in str(exc.value)
 
 
-def test_staging_mailpit_needs_no_allowlist(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("transport", ["mailpit", "gmail"])
+def test_staging_requires_allowlist(monkeypatch: pytest.MonkeyPatch, transport: str) -> None:
     monkeypatch.setenv("APP_ENV", "staging")
-    monkeypatch.setenv("MAIL_TRANSPORT", "mailpit")
-    assert Settings().mail_recipient_allowlist == []
+    monkeypatch.setenv("MAIL_TRANSPORT", transport)
+    with pytest.raises(ValidationError) as exc:
+        Settings()
+    assert "MAIL_RECIPIENT_ALLOWLIST" in str(exc.value)
+
+
+def test_staging_console_needs_no_allowlist(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("APP_ENV", "staging")
+    monkeypatch.setenv("MAIL_TRANSPORT", "console")
+    s = Settings()
+    assert s.mail_recipient_allowlist == []
+    assert s.recipient_allowlist is None
+
+
+def test_allowlist_refused_in_production(monkeypatch: pytest.MonkeyPatch) -> None:
+    _production(monkeypatch, MAIL_RECIPIENT_ALLOWLIST=f'["{SENTINEL}@example.com"]')
+    with pytest.raises(ValidationError) as exc:
+        Settings()
+    assert "MAIL_RECIPIENT_ALLOWLIST" in str(exc.value)
+    assert SENTINEL.lower() not in str(exc.value).lower()  # entries are lowercased
+    # Deterministic: the allowlist error wins over a missing key.
+    _production(
+        monkeypatch, SMTP_USERNAME=None, MAIL_RECIPIENT_ALLOWLIST=f'["{SENTINEL}@example.com"]'
+    )
+    with pytest.raises(ValidationError) as exc:
+        Settings()
+    assert "MAIL_RECIPIENT_ALLOWLIST" in str(exc.value)
+    assert "SMTP_USERNAME" not in str(exc.value)
+    assert SENTINEL.lower() not in str(exc.value).lower()
+
+
+def test_allowlist_normalised(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv(
+        "MAIL_RECIPIENT_ALLOWLIST", '[" A@Example.COM ", "a@example.com", "b@example.com"]'
+    )
+    assert Settings().mail_recipient_allowlist == ["a@example.com", "b@example.com"]
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        "a@example.com,b@example.com",
+        "Name <a@example.com>",
+        "a@example.com\r\nBcc: x@example.com",
+        "\u00e9@example.com",
+        "\u212a@example.com",  # Kelvin sign: lower() turns it into ASCII "k"
+        "a@ex\u00e4mple.com",  # parse_single_recipient accepts a non-ASCII domain
+        "a(\u00e9)@example.com",  # it also normalises a non-ASCII comment away
+        "",
+        "a b@example.com",
+        "a@b@example.com",
+    ],
+    ids=[
+        "comma",
+        "display_name",
+        "crlf",
+        "non_ascii",
+        "kelvin",
+        "non_ascii_domain",
+        "non_ascii_comment",
+        "empty",
+        "whitespace_inside",
+        "two_at",
+    ],
+)
+def test_allowlist_bad_entry_refused(monkeypatch: pytest.MonkeyPatch, entry: str) -> None:
+    monkeypatch.setenv("MAIL_RECIPIENT_ALLOWLIST", json.dumps([f"{SENTINEL}{entry}", entry]))
+    with pytest.raises(ValidationError) as exc:
+        Settings()
+    text = str(exc.value)
+    assert "MAIL_RECIPIENT_ALLOWLIST entries must each be one plain ASCII address" in text
+    assert SENTINEL not in text
+
+
+def test_allowlist_non_json_refused_hides_value(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("MAIL_RECIPIENT_ALLOWLIST", f"{SENTINEL}@x.com")
+    with pytest.raises(SettingsError) as exc:
+        Settings()
+    assert "mail_recipient_allowlist" in str(exc.value).lower()
+    assert SENTINEL not in str(exc.value)
+
+
+def _allowlist_settings(app_env: str, transport: str, entries: list[str]) -> Settings:
+    kwargs: dict[str, object] = {"app_env": app_env, "mail_transport": transport}
+    if transport == "mailpit" and app_env == "production":
+        raise AssertionError("not a valid combination")
+    if entries:
+        kwargs["mail_recipient_allowlist"] = entries
+    return Settings(**kwargs)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize(
+    ("app_env", "transport", "entries", "expected"),
+    [
+        ("local", "console", [], None),
+        ("test", "console", ["a@example.com"], frozenset({"a@example.com"})),
+        ("staging", "console", [], None),
+        ("staging", "mailpit", ["a@example.com"], frozenset({"a@example.com"})),
+    ],
+    ids=["local_empty", "test_entries", "staging_console", "staging_mailpit"],
+)
+def test_recipient_allowlist_property(
+    app_env: str, transport: str, entries: list[str], expected: frozenset[str] | None
+) -> None:
+    assert _allowlist_settings(app_env, transport, entries).recipient_allowlist == expected
+
+
+def test_recipient_allowlist_none_in_production(monkeypatch: pytest.MonkeyPatch) -> None:
+    _production(monkeypatch)
+    assert Settings().recipient_allowlist is None
+
+
+def test_recipient_allowlist_fail_closed() -> None:
+    s = _allowlist_settings("staging", "mailpit", ["a@example.com"])
+    s.mail_recipient_allowlist = []  # mutated after validation
+    assert s.recipient_allowlist == frozenset()
+
+
+def test_settings_repr_hides_addresses() -> None:
+    s = Settings(
+        mail_recipient_allowlist=[f"{SENTINEL.lower()}-a@example.com"],
+        smtp_username=f"{SENTINEL}-user",
+        mail_from=f"{SENTINEL}-from@example.com",
+    )
+    assert SENTINEL.lower() not in repr(s)
+    assert SENTINEL not in repr(s)
 
 
 def test_allowlist_parses_json_list(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -313,6 +430,7 @@ def test_mailpit_real_mail_ports_refused(
 ) -> None:
     monkeypatch.setenv("APP_ENV", env)
     monkeypatch.setenv("MAIL_TRANSPORT", "mailpit")
+    monkeypatch.setenv("MAIL_RECIPIENT_ALLOWLIST", '["a@example.com"]')
     monkeypatch.setenv("MAILPIT_PORT", str(port))
     with pytest.raises(ValidationError) as exc:
         Settings()

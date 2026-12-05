@@ -2,17 +2,17 @@
 
 | Field | Value |
 |---|---|
-| State | BACKLOG |
+| State | DONE |
 | Priority | P1 |
 | Size | S |
 | Areas | architecture, security |
 | Gate | plan-approval |
 | Depends on | MAIL-003b |
 | Needs Ming | — |
-| Attempts | 0 |
+| Attempts | 1 |
 | Created | 2026-12-04 |
-| Claimed by | — |
-| PR | — |
+| Claimed by | claude@2026-12-05T04:19:16Z |
+| PR | https://github.com/mmlabs-online/mail-service/pull/19 |
 
 ## Goal
 Staging never reaches real people, and the dispatcher runs inside the app with visible logs.
@@ -50,3 +50,8 @@ Split approved by Ming (2026-12-04, batch 2026-12-04-2 Q12). The design is in th
 
 ## Handoff
 - 2026-12-04 — claude — BACKLOG; created from the MAIL-003b split proposal (batch 2026-12-04-2).
+- 2026-12-05 — claude — PLANNING (batch 2026-12-05-1, ticket 4); claimed.
+- 2026-12-05 — claude — Plan approved by Ming (Q27–Q34 defaults; D11; debt spaceM#97 for MAIL_FROM). IMPLEMENT.
+- 2026-12-05 — claude — Implemented in 5 commits (make check green: 646 passed, 1 xfailed). impl-log.md written. REVIEW.
+- 2026-12-05 — claude — Attempt 1 rework done (review issues 1-4, security 🟢-1, nits; make check green: 648 passed, 1 xfailed). REVIEW.
+- 2026-12-05 — claude — Review attempt 2 PASS (appsec attempt 1 PASS; 🟢-1 implemented and reviewed). State DONE; PR #19 ready. Ming: M-7 staging allowlist before deploy; not set in production.
