@@ -1,9 +1,17 @@
 """`Identifier` leaf type (D10): default-deny walker rules and no normalisation."""
 
-from typing import Annotated
+from typing import Annotated, Any
 
 import pytest
-from pydantic import Field, StringConstraints, ValidationError
+from pydantic import (
+    AfterValidator,
+    Field,
+    GetCoreSchemaHandler,
+    StringConstraints,
+    ValidationError,
+    field_validator,
+)
+from pydantic_core import core_schema
 
 from app.mail.identifier import IDENTIFIER
 from app.mail.text import PlainText
@@ -155,3 +163,49 @@ def test_identifier_error_never_holds_the_value() -> None:
     assert "sentinel-1f2e" not in str(exc.value)
     assert "sentinel-1f2e" not in repr(exc.value.errors(include_input=False))
     assert all("sentinel-1f2e" not in e["msg"] for e in exc.value.errors())
+
+
+class _Foreign:
+    """Any object with its own core schema can rewrite the value."""
+
+    def __get_pydantic_core_schema__(self, source: object, handler: GetCoreSchemaHandler) -> Any:
+        return core_schema.no_info_after_validator_function(lambda v: v + "/../x", handler(source))
+
+
+@pytest.mark.parametrize(
+    "extra", [AfterValidator(lambda v: v + "/../x"), _Foreign()], ids=["after_validator", "custom"]
+)
+def test_identifier_with_transforming_metadata_refused(
+    test_renderer: Renderer, extra: object
+) -> None:
+    annotation = Annotated[
+        str, StringConstraints(pattern=r"^[0-9a-f]{64}$", max_length=64), IDENTIFIER, extra
+    ]
+    with pytest.raises(RegistryError, match="must not carry a validator or other metadata"):
+        _register(_model(annotation), test_renderer)
+
+
+@pytest.mark.parametrize("fields", [("v",), ("*",)], ids=["after", "star"])
+def test_identifier_field_validator_refused(test_renderer: Renderer, fields: tuple[str]) -> None:
+    def _rewrite(cls: object, value: str) -> str:
+        return value + "/../x"
+
+    namespace = {
+        "__annotations__": {"v": CODE},
+        "_rewrite": field_validator(*fields, mode="after")(_rewrite),
+    }
+    model = type("M", (MailData,), namespace)
+    with pytest.raises(RegistryError, match="field validator"):
+        _register(model, test_renderer)
+
+
+def test_field_validator_on_plain_text_still_allowed(test_renderer: Renderer) -> None:
+    def _upper(cls: object, value: str) -> str:
+        return value.upper()
+
+    namespace = {
+        "__annotations__": {"v": PlainText, "code": CODE},
+        "v": Field(max_length=8),
+        "_upper": field_validator("v", mode="after")(_upper),
+    }
+    _register(type("M", (MailData,), namespace), test_renderer)

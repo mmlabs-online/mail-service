@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| State | PLANNING |
+| State | REVIEW |
 | Priority | P2 |
 | Size | S |
 | Areas | api, security |
@@ -61,3 +61,5 @@ MAIL-007 plan (`ticket/MAIL-007`: `work/tickets/MAIL-007/plan.md`, section "Foll
 ## Handoff
 - 2026-12-05 — claude — BACKLOG; created from the MAIL-007 split proposal (batch 2026-12-05-1). Gate `plan-approval`: touches High paths (`app/**`).
 - 2026-12-05 — claude — PLANNING (batch 2026-12-05-1, ticket 5); claimed.
+- 2026-12-05 — claude — Plan approved by Ming (Q35–Q40 defaults; Q40 debt spaceM#99). Main merged (MAIL-003c in). IMPLEMENT.
+- 2026-12-05 — claude — IMPLEMENT done (3 commits C1-C3, `make check` 956 passed); impl-log Attempt 1. REVIEW.

@@ -23,6 +23,7 @@ NAMES = [
     "CALECHIP_ATTENDANCE_REJECTED",
     "CALECHIP_ATTENDANCE_REMOVED",
 ]
+INVITATION_NAMES = ["CALECHIP_INVITATION_GUEST", "CALECHIP_INVITATION_MEMBER"]
 EVENT_ID = "00000000-0000-4000-8000-000000000001"
 GOOD: dict[str, Any] = {
     "recipient_name": "Nguyễn Thị Ánh",
@@ -74,7 +75,7 @@ def _reasons(registry: Registry, data: dict[str, Any]) -> list[tuple[str, str]]:
 
 
 def test_registered_in_all_types(registry: Registry) -> None:
-    assert [t.name for t in ALL_TYPES if t.app == "calechip"] == NAMES
+    assert [t.name for t in ALL_TYPES if t.app == "calechip"] == NAMES + INVITATION_NAMES
     for name in NAMES:
         mail_type = registry.get(name)
         assert mail_type is not None
@@ -84,7 +85,7 @@ def test_registered_in_all_types(registry: Registry) -> None:
             Priority.NORMAL,
         )
         assert mail_type.link_fields == ()
-    assert [t.name for t in registry.for_app("calechip")] == sorted(NAMES)
+    assert [t.name for t in registry.for_app("calechip")] == sorted(NAMES + INVITATION_NAMES)
 
 
 @pytest.mark.parametrize("name", NAMES)
@@ -291,7 +292,7 @@ async def test_types_and_preview_api(registry: Registry) -> None:
     async with _api(registry, ORIGINS) as c:
         types = await c.get("/v1/types", headers=headers)
         preview = await c.post("/v1/preview", headers=headers, json=body)
-    assert [t["name"] for t in types.json()["types"]] == sorted(NAMES)
+    assert [t["name"] for t in types.json()["types"]] == sorted(NAMES + INVITATION_NAMES)
     assert preview.status_code == 200
     assert preview.json()["subject"] == "Trần Văn Bình announced Họp nhóm quý 4"
 

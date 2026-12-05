@@ -83,6 +83,12 @@ def test_ts_reference_is_synthetic() -> None:
     assert not re.findall(r"[\w.+-]+@(?!example\.test)[\w.-]+", blob)
     for case in CASES["valid"]:
         assert re.fullmatch(r"00000000-0000-4000-8000-[0-9]{12}", case["data"]["event"]["id"])
+    # A token-like run is the sentinel `deadbeef` repeated (any case; cut or extended by a character
+    # for the invalid cases), never a real key (consult R8).
+    sentinel = "deadbeef" * 20
+    for path in TS_DIR.glob("*"):
+        for run in re.findall(r"[0-9a-fA-F]{60,}", path.read_text("utf-8")):
+            assert sentinel.startswith(run.lower()), path.name
     for path in TS_DIR.glob("*.html"):
         assert not re.search(
             r"https?://(?!calechip\.example\.test|mmlabs\.online|fonts\.googleapis)",

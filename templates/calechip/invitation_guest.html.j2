@@ -1,0 +1,4 @@
+{%- from "calechip/_card.html.j2" import card -%}
+{%- call card("event_invited", "Invitation", inviter_name ~ " invited you to " ~ event.name ~ ".", "Hi there,", "You're invited — no account needed. Open the event to see the details and who's coming, and register there.", "View & register", event, _computed) -%}
+You got this email because {{ inviter_name }} invited you to an event on CaleChip.
+{%- endcall -%}
