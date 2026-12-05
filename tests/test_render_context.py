@@ -14,6 +14,7 @@ from app.render.compose import compose
 from app.render.env import TEMPLATES_DIR, Renderer
 from app.render.links import app_url
 from tests.conftest import ORIGINS
+from tests.test_config import BAD_CANONICAL_ORIGINS
 
 
 class _Data(MailData):
@@ -75,6 +76,11 @@ def _compose(reg: Registry, data: dict[str, object], origins: Any = ORIGINS, t: 
         (["https://calechip.example.test/app"], None),
         (["https://u:p@calechip.example.test"], None),
         (["", "https://b.example.test"], None),
+        (["https://CALECHIP.Example.test:443"], "https://calechip.example.test"),
+        (["https://calechip.example.test:8443/"], "https://calechip.example.test:8443"),
+        (["http://[::1]:8080"], "http://[::1]:8080"),
+        (["https://calechip.example.test//"], None),
+        *[([origin], None) for origin in BAD_CANONICAL_ORIGINS],
     ],
     ids=[
         "first_origin",
@@ -86,6 +92,11 @@ def _compose(reg: Registry, data: dict[str, object], origins: Any = ORIGINS, t: 
         "none_with_path",
         "none_with_userinfo",
         "none_when_first_is_bad",
+        "canonical_lowercase_default_port",
+        "keeps_non_default_port",
+        "ipv6_literal",
+        "none_double_slash",
+        *[f"none_bad_{i}" for i in range(len(BAD_CANONICAL_ORIGINS))],
     ],
 )
 def test_app_url(origins: list[str], expected: str | None) -> None:

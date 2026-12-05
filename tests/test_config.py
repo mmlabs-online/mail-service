@@ -194,6 +194,27 @@ def test_app_origins_unknown_app_rejected(monkeypatch: pytest.MonkeyPatch) -> No
         Settings()
 
 
+BAD_CANONICAL_ORIGINS = [
+    "https://evil.example\\.calechip.example.test",
+    "https://cale\nchip.example.test",
+    "https://cale\tchip.example.test",
+    " https://calechip.example.test",
+    "https://calechip.example.test ",
+    "https://a b.test",
+    'https://calechip.example.test"onmouseover=x',
+    "https://calechip.example.test<x>",
+    "https://x\u200b.test",
+    "https://b\u00fccher.example",
+    "https://calechip.example.test:0",
+    "https://calechip.example.test:65536",
+    "https://calechip.example.test:",
+    "https://calechip.example.test.",
+    "https://-a.example.test",
+    "https://[::1%25eth0]",
+    "https://[nope]",
+]
+
+
 @pytest.mark.parametrize(
     "origin",
     [
@@ -203,6 +224,7 @@ def test_app_origins_unknown_app_rejected(monkeypatch: pytest.MonkeyPatch) -> No
         "https://u:p@a.example.com",
         "https:///nohost",
         "a.example.com",
+        *BAD_CANONICAL_ORIGINS,
     ],
 )
 def test_app_origins_bad_origin_rejected(monkeypatch: pytest.MonkeyPatch, origin: str) -> None:
@@ -298,3 +320,11 @@ def test_mailpit_gate_ignored_for_other_transports(monkeypatch: pytest.MonkeyPat
     monkeypatch.setenv("MAILPIT_HOST", "smtp.example.com")
     monkeypatch.setenv("MAILPIT_PORT", "25")
     assert Settings().mail_transport == "console"
+
+
+@pytest.mark.parametrize("origin", ["https://CALECHIP.Example.test:443", "https://[::1]:8443"])
+def test_app_origins_canonicalisable_forms_accepted(
+    monkeypatch: pytest.MonkeyPatch, origin: str
+) -> None:
+    monkeypatch.setenv("MAIL_APP_ORIGINS", json.dumps({"simap": [origin]}))
+    assert Settings().mail_app_origins == {"simap": [origin]}
