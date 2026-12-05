@@ -64,3 +64,52 @@ None (appsec-engineer output, if any, is merged by the orchestrator).
 
 ### Ming verification after merge
 None for this ticket (plan). Logo look in a real mail client is checked at P6c on staging.
+
+## Attempt 2 — 2026-12-05
+Verdict: PASS
+
+Reviewed `git diff 879bc2e..HEAD` at `6fccc70` (rework 1), then a sanity pass over `git diff origin/main...HEAD` (45 files; app changes limited to `app/mail/types.py`, `app/registry/{__init__,identity}.py`, `app/render/{assets,compose,env,message}.py`, all in the plan).
+
+### Checks (run by reviewer)
+- `make check` — exit 0: ruff clean, `83 files already formatted`, mypy `Success: no issues found in 34 source files`, pytest `468 passed in 2.87s`. Matches impl-log (468 = 422 + 2 parity-guard + 24 new `BAD_LINKS` + 15 normalised + 2 lookalike + 3 repr).
+- `docker build .` — not run locally (no Docker daemon). CI on PR #17 at `6fccc70` (REST check-runs): `check` success, `docker` success, `tier` success.
+- `origin/main` is one commit ahead (`b47ebfd`, board/batch files only); `git merge-tree` merges cleanly.
+
+### Mutation check (throwaway copies from `git archive HEAD`, worktree untouched)
+| # | Mutation | Result | Killing tests |
+|---|---|---|---|
+| 7 | `assert_upstream_parity` writes the snapshot and continues when `UPDATE_GOLDEN=1` | killed (2 failed) | `test_golden.py::test_upstream_parity_ignores_update_golden`, `::test_upstream_parity_missing_snapshot_never_created` |
+| r | remove `repr=False` from `_token_link` | killed (3) | `test_identity.py::test_token_not_in_model_repr_or_str[all 3 types]` |
+| p | `parts.path != path` → `not parts.path.startswith(path)` | killed (7) | `test_bad_link_422[trailing_slash-*, path_param-*]`, `test_token_never_leaks_on_422` |
+
+### Previous findings
+- [x] Review Issue 1 (🔴, parity guard untested) — fixed: `tests/golden_helper.py:32-45` takes `directory: Path = UPSTREAM_DIR`; `tests/test_golden.py:51` asserts mismatch under `UPDATE_GOLDEN=1` raises and leaves bytes unchanged, `:64` asserts missing snapshot raises and creates no file. Mutation 7 killed.
+- [x] Appsec 🟡1 (token in model repr/str) — fixed: `app/registry/identity.py:41` `Field(repr=False, ...)`; `tests/test_identity.py:316` checks `repr` and `str` for all 3 types. Mutation r killed.
+- [x] Appsec 🟡2 (bypass regression cases) — fixed: `tests/test_identity.py:111-134` adds `%23` after path, `#token%3D`, `//path`, `/%76erify-email`, `/VERIFY-EMAIL`, `;x`, `/../x`, `evil\@host` (each × 3 types, all `token_link_invalid`); `:290-305` normalised-then-accepted (dot segment, backslash, `:443`, upper host, surrounding space) asserts the canonical link is rendered; `:308` IDN and trailing-dot hosts → 422 `link_not_allowed`.
+- [x] Appsec 💭6 — `app/render/assets.py:17` checks `stat().st_size` before `read_bytes()`; oversize case still covered by `tests/test_assets.py:29`.
+- [x] Review nits — `test_invitation_missing_fields` now asserts `data.app_name`/`missing` (`tests/test_identity.py:244`) and sends a valid invitation link; `_client(registry: Registry)` annotated.
+- Implementer note on `https://host%23token=…` failing as `url_parsing`: acceptable. An encoded `#` in the host position is not a valid host, so pydantic rejects it before our validator — it fails closed with a fixed reason, and no token reaches the output. The bypass that matters (encoded `#` after the path) is tested as `encoded_hash` and gives `token_link_invalid`.
+
+### Acceptance criteria
+AC1–AC4 evidence from attempt 1 still holds (same tests, all green at `6fccc70`); AC1's guard is now pinned (mutation 7 killed); AC2 has the wider bypass suite above.
+
+### Issues
+None.
+
+### Rules (CLAUDE.md)
+No violations found. R1 tightened by `repr=False`; no new logging; no High path outside the plan.
+
+### Blockers from review agents
+None from attempt 1's appsec review remain (🟡1, 🟡2 fixed; 💭6 done).
+
+### Nits (do not block)
+- `tests/test_identity.py:290` `NORMALISED` covers only a surrounding space; appsec also probed tab/newline inside the URL (WHATWG strips them). Adding a `"\t"`/`"\n"` case would pin that against a pydantic-core change.
+- `upper_path` and `encoded_path_char` in `BAD_LINKS` are hard-coded to `verify-email`, so for the other two types they only duplicate `wrong_path`. Harmless.
+- `assets.py:17-21`: two identical `RuntimeError` messages; fine.
+
+### Follow-ups (out of scope)
+- Appsec 💭3 (IDN app origins must be punycode), 💭4 (generator trusts `--source`), 💭5 (`safe_errors` helper / guard on bare `.errors()`) — not addressed in this ticket. Track as debt if not already filed.
+- From attempt 1: dotted app names under `PlainText` (P6c), preview echoing identity tokens (MAIL-006).
+
+### Ming verification after merge
+None for this ticket. Logo look in a real mail client is checked at P6c on staging.
