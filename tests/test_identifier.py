@@ -69,6 +69,9 @@ def test_identifier_accepted(test_renderer: Renderer) -> None:
             str, StringConstraints(pattern=r"^[a-z]+$", max_length=8, to_lower=True), IDENTIFIER
         ],
         Annotated[PlainText, StringConstraints(pattern=r"^[a-z]+$", max_length=8), IDENTIFIER],
+        Annotated[str, StringConstraints(pattern=r"^a|.*$", max_length=8), IDENTIFIER],
+        Annotated[str, StringConstraints(pattern=r"^(?m)[a-z]+$", max_length=8), IDENTIFIER],
+        Annotated[str, StringConstraints(pattern=r"^[a-z]+\$", max_length=8), IDENTIFIER],
     ],
     ids=[
         "no_pattern_no_length",
@@ -81,6 +84,9 @@ def test_identifier_accepted(test_renderer: Renderer) -> None:
         "strip_whitespace",
         "to_lower",
         "plain_text_marker",
+        "alternation",
+        "inline_flag",
+        "escaped_dollar",
     ],
 )
 def test_identifier_misdefined_refused(annotation: object, test_renderer: Renderer) -> None:
@@ -116,3 +122,32 @@ def test_identifier_value_kept_as_is() -> None:
 
 def test_identifier_in_json_schema() -> None:
     assert _Ok.model_json_schema()["properties"]["code"]["x-identifier"] is True
+
+
+def test_identifier_value_must_be_ascii(test_renderer: Renderer) -> None:
+    model = _model(Annotated[str, StringConstraints(pattern=r"^\w+$", max_length=8), IDENTIFIER])
+    _register(model, test_renderer)
+    assert model.model_validate({"v": "abc"}).v == "abc"  # type: ignore[attr-defined]
+    for value in ("\u0661\u0662\u0663", "\uff21\uff22"):
+        with pytest.raises(ValidationError) as exc:
+            model.model_validate({"v": value})
+        assert [e["type"] for e in exc.value.errors()] == ["identifier_invalid"]
+
+
+def test_identifier_loose_class_still_refuses_space_and_newline(test_renderer: Renderer) -> None:
+    model = _model(Annotated[str, StringConstraints(pattern=r"^[^x]+$", max_length=8), IDENTIFIER])
+    _register(model, test_renderer)
+    assert model.model_validate({"v": "a-b"}).v == "a-b"  # type: ignore[attr-defined]
+    for value in ("a b", "a\nb", "a\tb", "a\u00e9"):
+        with pytest.raises(ValidationError) as exc:
+            model.model_validate({"v": value})
+        assert [e["type"] for e in exc.value.errors()] == ["identifier_invalid"]
+
+
+def test_identifier_error_never_holds_the_value() -> None:
+    sentinel = "sentinel-1f2e\u00e9"
+    with pytest.raises(ValidationError) as exc:
+        _Ok.model_validate({"code": sentinel})
+    assert "sentinel-1f2e" not in str(exc.value)
+    assert "sentinel-1f2e" not in repr(exc.value.errors(include_input=False))
+    assert all("sentinel-1f2e" not in e["msg"] for e in exc.value.errors())

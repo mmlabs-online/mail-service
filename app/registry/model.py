@@ -85,11 +85,14 @@ def _check_identifier(name: str, path: str, metadata: list[Any]) -> None:
     patterns = [c.pattern for c in constraints if isinstance(c.pattern, str)]
     limits = [c.max_length for c in constraints if c.max_length is not None]
     limits += [m.max_length for m in metadata if isinstance(m, annotated_types.MaxLen)]
+    # Belt and braces: PlainText's strip_whitespace already trips the strip rule below.
     if (
         is_plain_text(metadata)
         or not patterns
         or not limits
         or not all(p.isascii() and p.startswith("^") and p.endswith("$") for p in patterns)
+        # A top-level `|`, an inline flag such as `(?m)` or an escaped `\$` defeats the anchors.
+        or any("|" in p or "(?" in p.replace("(?:", "") or p.endswith("\\$") for p in patterns)
         or not all(1 <= n <= MAX_IDENTIFIER_LENGTH for n in limits)
         or any(c.strip_whitespace or c.to_lower or c.to_upper for c in constraints)
     ):
