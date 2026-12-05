@@ -42,6 +42,7 @@ docs/spec-v1.md §7.1 (pause), §7.3, §6.2 (`/v1/status`), §8 (`ALERT_ZALO_*`)
 
 ## Technical notes (added 2026-12-05)
 - The `/health/ready` 503 branch cannot be reached in a deployed app since MAIL-003c builds the transport at startup (fail fast); ready-degraded must cover it (batch 2026-12-05-1 Q33d).
+- After a stray worker cancel the dispatcher is `_stopped` (MAIL-003c): ready/status must report it. If pause or cancel states are added, add a test for `_drop`'s `status != "queued"` guard (MAIL-003c review S4). A root log handler must reuse `_SafeFormatter` or set `propagate=False`.
 
 ## Test plan
 - Unit with fake clock, fake transport and fake alert client
