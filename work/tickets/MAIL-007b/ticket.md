@@ -60,6 +60,4 @@ MAIL-007 plan (`ticket/MAIL-007`: `work/tickets/MAIL-007/plan.md`, section "Foll
 
 ## Handoff
 - 2026-12-05 — claude — BACKLOG; created from the MAIL-007 split proposal (batch 2026-12-05-1). Gate `plan-approval`: touches High paths (`app/**`).
-
-## Handoff
 - 2026-12-05 — claude — PLANNING (batch 2026-12-05-1, ticket 5); claimed.
