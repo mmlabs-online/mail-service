@@ -55,7 +55,7 @@ def test_import_fails_production_with_allowlist() -> None:
     result = _run({**PRODUCTION_ENV, "MAIL_RECIPIENT_ALLOWLIST": f'["{SENTINEL}@example.com"]'})
     assert result.returncode != 0
     assert "MAIL_RECIPIENT_ALLOWLIST" in result.stderr
-    assert SENTINEL not in result.stderr
+    assert SENTINEL.lower() not in result.stderr.lower()  # entries are lowercased
 
 
 def test_import_fails_staging_gmail_without_credentials() -> None:

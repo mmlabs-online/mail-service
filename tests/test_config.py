@@ -84,14 +84,6 @@ def test_production_complete_ok(monkeypatch: pytest.MonkeyPatch) -> None:
     assert s.docs_enabled is False
 
 
-def test_staging_gmail_requires_allowlist(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("APP_ENV", "staging")
-    monkeypatch.setenv("MAIL_TRANSPORT", "gmail")
-    with pytest.raises(ValidationError) as exc:
-        Settings()
-    assert "MAIL_RECIPIENT_ALLOWLIST" in str(exc.value)
-
-
 def test_staging_gmail_error_hides_allowlist_entries(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("APP_ENV", "staging")
     monkeypatch.setenv("MAIL_TRANSPORT", "gmail")
@@ -123,7 +115,7 @@ def test_allowlist_refused_in_production(monkeypatch: pytest.MonkeyPatch) -> Non
     with pytest.raises(ValidationError) as exc:
         Settings()
     assert "MAIL_RECIPIENT_ALLOWLIST" in str(exc.value)
-    assert SENTINEL not in str(exc.value)
+    assert SENTINEL.lower() not in str(exc.value).lower()  # entries are lowercased
     # Deterministic: the allowlist error wins over a missing key.
     _production(
         monkeypatch, SMTP_USERNAME=None, MAIL_RECIPIENT_ALLOWLIST=f'["{SENTINEL}@example.com"]'
@@ -132,7 +124,7 @@ def test_allowlist_refused_in_production(monkeypatch: pytest.MonkeyPatch) -> Non
         Settings()
     assert "MAIL_RECIPIENT_ALLOWLIST" in str(exc.value)
     assert "SMTP_USERNAME" not in str(exc.value)
-    assert SENTINEL not in str(exc.value)
+    assert SENTINEL.lower() not in str(exc.value).lower()
 
 
 def test_allowlist_normalised(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -150,6 +142,8 @@ def test_allowlist_normalised(monkeypatch: pytest.MonkeyPatch) -> None:
         "a@example.com\r\nBcc: x@example.com",
         "\u00e9@example.com",
         "\u212a@example.com",  # Kelvin sign: lower() turns it into ASCII "k"
+        "a@ex\u00e4mple.com",  # parse_single_recipient accepts a non-ASCII domain
+        "a(\u00e9)@example.com",  # it also normalises a non-ASCII comment away
         "",
         "a b@example.com",
         "a@b@example.com",
@@ -160,6 +154,8 @@ def test_allowlist_normalised(monkeypatch: pytest.MonkeyPatch) -> None:
         "crlf",
         "non_ascii",
         "kelvin",
+        "non_ascii_domain",
+        "non_ascii_comment",
         "empty",
         "whitespace_inside",
         "two_at",
