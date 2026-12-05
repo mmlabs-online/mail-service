@@ -54,3 +54,25 @@ Source: org-admin-api `eee8c4726640446fd666881b1c0e59aa6f6e130c`; `messages.py` 
 ### Scope self-check
 - Could the diff be smaller? No: engine pieces, layout and ported markup are required; the largest parts are generated snapshots and tests.
 - Diff size: see `git diff --shortstat 24462b3 HEAD`.
+
+## Attempt 2 (rework 1) — 2026-12-05
+
+### Files touched
+- `tests/golden_helper.py`: `assert_upstream_parity` gets optional `directory` (default `UPSTREAM_DIR`). Required by review Issue 1.
+- `tests/test_golden.py`: two tests, `UPDATE_GOLDEN=1` + mismatch leaves files unchanged; missing snapshot raises and creates no file. Review Issue 1.
+- `app/registry/identity.py`: `Field(repr=False, ...)` in `_token_link`. Appsec 1.
+- `tests/test_identity.py`: 8 new `BAD_LINKS` shapes (x3 types), `test_normalised_then_accepted` (5 x 3), `test_lookalike_hosts_rejected_by_origin_check` (IDN, trailing dot), `test_token_not_in_model_repr_or_str` (x3), `app_name` reason assert in `test_invitation_missing_fields`, `_client` annotation. Appsec 1, 2 and review nits.
+- `app/render/assets.py`: `stat().st_size` check before `read_bytes()`. Appsec 6.
+
+### Behaviour vs appsec's report
+All matched, with one input-shape clarification: `https://host%23token=...` (encoded `#` in the host position) is a pydantic `url_parsing` error, not `token_link_invalid`. The intended shape is the encoded hash after the path (`/verify-email%23token=...`), which gives `token_link_invalid`; that is what is tested. `/verify-email/../x` normalises to `/x` and is rejected. Everything else (rejections, normalise-then-accept, IDN and trailing-dot host giving `link_not_allowed`) behaved as reported.
+
+### Mutation check (throwaway copy, worktree untouched)
+- (a) `assert_upstream_parity` honours `UPDATE_GOLDEN=1` (rewrites snapshot): both new `test_golden.py` tests fail (2 failed).
+- (b) `repr=False` removed: `test_token_not_in_model_repr_or_str` fails for all 3 types.
+
+### Checks
+- `make check`: exit 0, `468 passed` (ruff, format, mypy strict clean).
+
+### Out-of-plan files
+None new (`tests/test_golden.py` is an existing test file).

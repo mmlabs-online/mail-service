@@ -56,7 +56,7 @@ def _compose(
     return compose(registry, caller_app=app, type_name=name, data=data, origins=ORIGINS)
 
 
-def _client(registry) -> AsyncClient:
+def _client(registry: Registry) -> AsyncClient:
     app = create_app(make_settings(mail_app_origins=ORIGINS), registry=registry)
     return AsyncClient(transport=ASGITransport(app=app), base_url="http://test")
 
@@ -123,6 +123,14 @@ BAD_LINKS = {
     "trailing_slash": f"{ORIGIN}{{p}}/#token={TOKEN}",
     "bare_origin": f"{ORIGIN}#token={TOKEN}",
     "userinfo": f"https://u:p@admin.example.test{{p}}#token={TOKEN}",
+    "encoded_hash": f"{ORIGIN}{{p}}%23token={TOKEN}",
+    "encoded_equals": f"{ORIGIN}{{p}}#token%3D{TOKEN}",
+    "double_slash": f"{ORIGIN}/{{p}}#token={TOKEN}",
+    "encoded_path_char": f"{ORIGIN}/%76erify-email#token={TOKEN}",
+    "upper_path": f"{ORIGIN}/VERIFY-EMAIL#token={TOKEN}",
+    "path_param": f"{ORIGIN}{{p}};x#token={TOKEN}",
+    "dot_dot_other": f"{ORIGIN}{{p}}/../x#token={TOKEN}",
+    "backslash_userinfo": f"https://evil\\@admin.example.test{{p}}#token={TOKEN}",
 }
 
 
@@ -230,9 +238,10 @@ async def test_invitation_missing_fields(registry: Registry) -> None:
     r = await _preview(registry, "IDENTITY_ORG_INVITATION", {"app_name": "Calechip"})
     assert r.json()["error"]["details"] == [{"field": "data.link", "reason": "missing"}]
     r = await _preview(
-        registry, "IDENTITY_ORG_INVITATION", {"link": _data("IDENTITY_VERIFY_EMAIL")["link"]}
+        registry, "IDENTITY_ORG_INVITATION", {"link": _data("IDENTITY_ORG_INVITATION")["link"]}
     )
     assert r.status_code == 422
+    assert r.json()["error"]["details"] == [{"field": "data.app_name", "reason": "missing"}]
 
 
 @pytest.mark.parametrize("omit", [True, False])
@@ -276,3 +285,35 @@ def test_logo_asset_pinned() -> None:
     assert hashlib.sha256(logo.read_bytes()).hexdigest() == LOGO_SHA
     source = (UPSTREAM_DIR / "SOURCE").read_text(encoding="utf-8")
     assert f"logo-text.png sha256: {LOGO_SHA}" in source
+
+
+NORMALISED = {
+    "dot_segment": f"{ORIGIN}/x/../{{q}}#token={TOKEN}",
+    "backslash": f"https://admin.example.test\\{{q}}#token={TOKEN}",
+    "default_port": f"https://admin.example.test:443/{{q}}#token={TOKEN}",
+    "upper_host": f"https://ADMIN.Example.TEST/{{q}}#token={TOKEN}",
+    "surrounding_space": f"  {ORIGIN}/{{q}}#token={TOKEN} ",
+}
+
+
+@pytest.mark.parametrize("name", NAMES)
+@pytest.mark.parametrize("label", list(NORMALISED))
+def test_normalised_then_accepted(registry: Registry, name: str, label: str) -> None:
+    link = NORMALISED[label].format(q=PATHS[name].lstrip("/"))
+    r = _compose(registry, name, _data(name, link=link))
+    assert f"{ORIGIN}{PATHS[name]}#token={TOKEN}" in r.text
+
+
+@pytest.mark.parametrize("host", ["ädmin.example.test", "admin.example.test."])
+async def test_lookalike_hosts_rejected_by_origin_check(registry: Registry, host: str) -> None:
+    link = f"https://{host}/verify-email#token={TOKEN}"
+    r = await _preview(registry, "IDENTITY_VERIFY_EMAIL", {"link": link})
+    assert r.status_code == 422
+    assert r.json()["error"]["code"] == "link_not_allowed"
+
+
+@pytest.mark.parametrize("name", NAMES)
+def test_token_not_in_model_repr_or_str(name: str, registry: Registry) -> None:
+    model = registry.get(name).data.model_validate(_data(name))
+    assert TOKEN not in repr(model)
+    assert TOKEN not in str(model)

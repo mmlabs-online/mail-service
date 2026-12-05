@@ -29,10 +29,12 @@ UPSTREAM_DIR = GOLDEN_DIR / "upstream"
 _ENTITIES = (("&#x27;", "&#39;"), ("&quot;", "&#34;"))
 
 
-def assert_upstream_parity(name: str, rendered: RenderedMail) -> None:
+def assert_upstream_parity(
+    name: str, rendered: RenderedMail, directory: Path = UPSTREAM_DIR
+) -> None:
     """Compare with org-admin-api's own output; UPDATE_GOLDEN never rewrites these snapshots."""
     for suffix, attr in _PARTS:
-        path = UPSTREAM_DIR / f"{name}.{suffix}"
+        path = directory / f"{name}.{suffix}"
         if not path.exists():
             raise AssertionError(f"missing upstream snapshot {path.name}")
         with path.open(encoding="utf-8", newline="") as fh:

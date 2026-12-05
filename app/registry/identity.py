@@ -38,7 +38,7 @@ def _token_link(path: str) -> Any:
     return Annotated[
         HttpUrl,
         AfterValidator(partial(_checked_link, path=path)),
-        Field(description=f"Link to <origin>{path}#token=<43 base64url characters>."),
+        Field(repr=False, description=f"Link to <origin>{path}#token=<43 base64url characters>."),
     ]
 
 

@@ -14,8 +14,10 @@ _PNG_MAGIC: Final = b"\x89PNG\r\n\x1a\n"
 
 def load_inline(path: Path, cid: str) -> InlinePart:
     """Read a PNG asset; a missing, empty, oversized or non-PNG file stops startup."""
+    if path.stat().st_size > MAX_ASSET_BYTES:
+        raise RuntimeError(f"bad inline asset {path.name}")
     data = path.read_bytes()
-    if not data or len(data) > MAX_ASSET_BYTES or not data.startswith(_PNG_MAGIC):
+    if not data or not data.startswith(_PNG_MAGIC):
         raise RuntimeError(f"bad inline asset {path.name}")
     return InlinePart(cid=cid, maintype="image", subtype="png", data=data)
 
