@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| State | PLANNING |
+| State | IN_PROGRESS |
 | Priority | P1 |
 | Size | S |
 | Areas | architecture, security |
@@ -51,3 +51,4 @@ Split approved by Ming (2026-12-04, batch 2026-12-04-2 Q12). The design is in th
 ## Handoff
 - 2026-12-04 — claude — BACKLOG; created from the MAIL-003b split proposal (batch 2026-12-04-2).
 - 2026-12-05 — claude — PLANNING (batch 2026-12-05-1, ticket 4); claimed.
+- 2026-12-05 — claude — Plan approved by Ming (Q27–Q34 defaults; D11; debt spaceM#97 for MAIL_FROM). IMPLEMENT.

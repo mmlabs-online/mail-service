@@ -1,4 +1,4 @@
-Status: READY
+Status: APPROVED (Ming, 2026-12-05, batch 2026-12-05-1: Q27–Q34 defaults)
 
 # Plan — MAIL-003c: Dispatcher slice 2: staging allowlist, production refusal, lifespan and wiring, app logging
 
