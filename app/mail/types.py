@@ -10,6 +10,16 @@ class Priority(StrEnum):
 
 
 @dataclass(frozen=True, slots=True)
+class InlinePart:
+    """A fixed image attached to the HTML part as `multipart/related`, referenced as `cid:<cid>`."""
+
+    cid: str  # without angle brackets
+    maintype: str
+    subtype: str
+    data: bytes = field(repr=False)
+
+
+@dataclass(frozen=True, slots=True)
 class RenderedMail:
     type: str  # e.g. "SIMAP_DEVICE_ASSIGN"
     app: str  # owner app key, e.g. "simap"
@@ -17,3 +27,4 @@ class RenderedMail:
     subject: str = field(repr=False)  # one line, already whitespace-collapsed
     html: str = field(repr=False)
     text: str = field(repr=False)
+    inline: tuple[InlinePart, ...] = field(default=(), repr=False)

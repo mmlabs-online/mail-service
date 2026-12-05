@@ -1,0 +1,36 @@
+{
+  "cases": [
+    {
+      "name": "IDENTITY_VERIFY_EMAIL",
+      "type": "IDENTITY_VERIFY_EMAIL",
+      "data": {
+        "link": "https://admin.example.test/verify-email#token=test-token-not-real-00000000000000000000000"
+      }
+    },
+    {
+      "name": "IDENTITY_PASSWORD_RESET",
+      "type": "IDENTITY_PASSWORD_RESET",
+      "data": {
+        "link": "https://admin.example.test/reset-password#token=test-token-not-real-00000000000000000000000"
+      }
+    },
+    {
+      "name": "IDENTITY_ORG_INVITATION",
+      "type": "IDENTITY_ORG_INVITATION",
+      "data": {
+        "link": "https://admin.example.test/accept-invitation#token=test-token-not-real-00000000000000000000000",
+        "app_name": "Stoktok & <Co>",
+        "org_name": "Công ty Ánh Dương"
+      }
+    },
+    {
+      "name": "IDENTITY_ORG_INVITATION.no_org",
+      "type": "IDENTITY_ORG_INVITATION",
+      "data": {
+        "link": "https://admin.example.test/accept-invitation#token=test-token-not-real-00000000000000000000000",
+        "app_name": "Calechip",
+        "org_name": null
+      }
+    }
+  ]
+}

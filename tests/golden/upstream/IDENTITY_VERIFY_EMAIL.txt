@@ -1,0 +1,9 @@
+Hello,
+
+Open the link below to verify the email address of your mmlabs account. The link works once and expires in 24 hours.
+
+https://admin.example.test/verify-email#token=test-token-not-real-00000000000000000000000
+
+If you did not create an mmlabs account, you can ignore this email.
+
+mmlabs

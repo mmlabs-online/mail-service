@@ -2,17 +2,17 @@
 
 | Field | Value |
 |---|---|
-| State | BACKLOG |
+| State | DONE |
 | Priority | P2 |
 | Size | S |
 | Areas | api, security |
 | Gate | plan-approval |
 | Depends on | MAIL-002b |
 | Needs Ming | — |
-| Attempts | 0 |
+| Attempts | 1 |
 | Created | 2026-12-04 |
-| Claimed by | — |
-| PR | — |
+| Claimed by | claude@2026-12-05T03:05:03Z |
+| PR | https://github.com/mmlabs-online/mail-service/pull/17 |
 
 ## Goal
 Verify, reset and invitation mails render from mail-service as org-admin-api renders them today (USR-44 style).
@@ -42,7 +42,10 @@ docs/spec-v1.md §5 (IDENTITY_* rows), §9 Python; org-admin-api `app/modules/em
 - Golden tests; link validation tests
 
 ## Notes / answers from Ming
-—
+- Plan approved (2026-12-05, batch 2026-12-05-1). All batch questions take their defaults (Ming: "duyệt hết, mặc định"); see the batch file's Questions for this ticket's numbers. D9/D10 recorded on main.
 
 ## Handoff
 - 2026-12-04 — claude — BACKLOG; created from the spec §10 plan (spaceM debt issue #82). Gate `plan-approval`: touches High paths (`app/**`).
+- 2026-12-05 — claude — PLANNING (batch 2026-12-05-1); claimed.
+- 2026-12-05 — claude — REVIEW; implemented on `ticket/MAIL-008` (3 commits), `make check` green (422 tests), docker build not run (no daemon). See `impl-log.md`.
+- 2026-12-05 — claude — DONE. Review attempt 2 PASS after 1 rework (parity-guard tests, token hidden from model repr, bypass regression cases). 468 passed; upstream parity byte-identical except two entity spellings. Shared engine (`_subject`, per-layout inline parts) ready for MAIL-007. Follow-ups: spaceM#92, #93, #95. PR https://github.com/mmlabs-online/mail-service/pull/17 waits for Ming (High); merge it before PR #16 (MAIL-009 goldens are regenerated after).
