@@ -2,10 +2,11 @@ from httpx import ASGITransport, AsyncClient
 
 from app.main import create_app
 from tests.conftest import make_settings
+from tests.test_delivery_dispatcher import FakeTransport
 
 
 def _client(**overrides: object) -> AsyncClient:
-    app = create_app(make_settings(**overrides))
+    app = create_app(make_settings(**overrides), transport=FakeTransport())
     return AsyncClient(transport=ASGITransport(app=app), base_url="http://test")
 
 
