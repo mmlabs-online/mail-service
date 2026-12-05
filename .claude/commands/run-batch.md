@@ -48,8 +48,9 @@ Switch to `main`, update the batch file (phase `APPROVAL`), commit, push. Then s
 - a table: ID · title · predicted tier · plan link · blocking questions (numbered across the batch, each with a default);
 - what Ming must answer: (a) the blocking questions; (b) plan approval — required for tickets whose Gate is
   `plan-approval`, and for the batch as a whole; (c) with `--auto-merge`: **"cho merge"** per **Medium** ticket.
-  Low tickets merge without asking only if **Auto-merge Low** is `on` in `loop.config.md`; **High tickets are never
-  merged by an agent**, whatever Ming answers here.
+  Low tickets merge without asking only if **Auto-merge Low** is `on` in `loop.config.md`; **High tickets are merged by
+  an agent only under workspace D19** (Ming names the PR or says "all ready PRs"; ticket `DONE`, reviewer `PASS`,
+  no open 🔴, CI green, not draft, no conflict; never Dependabot, never a merge that deploys to production).
 - Accept answers in chat ("duyệt hết; merge T-031, T-032; câu 2 theo mặc định") or as ticks Ming commits in the batch file.
 Record each answer in the ticket's *Notes / answers from Ming* with today's date: `Plan approved (YYYY-MM-DD, batch <id>)`
 and, when given, `Merge approved (YYYY-MM-DD, batch <id>)`; mirror them in the batch file. Release the claims of

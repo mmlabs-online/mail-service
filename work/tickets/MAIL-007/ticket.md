@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| State | DONE |
+| State | MERGED |
 | Priority | P2 |
 | Size | M |
 | Areas | api, security |
@@ -43,6 +43,7 @@ docs/spec-v1.md §5 (CALECHIP_* rows), §9 calechip; calechip `supabase/function
 - Manual: preview each type
 
 ## Notes / answers from Ming
+- Merge approved (2026-12-05, Ming: "merge #18 đi", D19) — squash-merged by claude as f09b6ed.
 - Plan approved (2026-12-05, batch 2026-12-05-1). All batch questions take their defaults (Ming: "duyệt hết, mặc định"); see the batch file's Questions for this ticket's numbers. D9/D10 recorded on main.
 
 ## Handoff
@@ -52,3 +53,4 @@ docs/spec-v1.md §5 (CALECHIP_* rows), §9 calechip; calechip `supabase/function
 - 2026-12-05 — claude — REWORK attempt 1 done (review issues 1-4, security F1/F2), State REVIEW; see impl-log "Attempt 1 rework". `make check` 808 passed, 1 xfailed.
 - 2026-12-05 — claude — REWORK attempt 2 done (review issues 1-3 + nit), State REVIEW; see impl-log "Attempt 2 rework". `make check` 815 passed, 1 xfailed.
 - 2026-12-05 — claude — Review attempt 3 PASS (appsec PASS, no 🔴). State DONE; PR #18 ready for Ming. Follow-ups: spaceM#96 (preview 503 visibility, body cap, Identifier leftovers), #94. Ming: before deploy, every MAIL_APP_ORIGINS entry must be canonical (stricter parse_origin for all apps); before calechip P6a, APP_URL bare-origin check + plan Q3 measurement.
+- 2026-12-05 — claude — PR #18 squash-merged (f09b6ed) on Ming's instruction under D19. State MERGED.
