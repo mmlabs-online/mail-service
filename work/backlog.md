@@ -20,6 +20,7 @@ This board is changed only on `main`; each ticket's `ticket.md` is the source of
 | MAIL-006 | Caller authentication via org-admin-api introspection, abuse rate limits | BACKLOG | P1 | M | auth, security, api | MAIL-004, org-admin-api introspection ticket (spaceM#81) | plan-approval | 0 | 2026-12-04 |
 | MAIL-007 | Port the 7 calechip mail types with golden tests | MERGED | P2 | M | api, security | MAIL-002b | plan-approval | 2 | 2026-12-05 |
 | MAIL-007b | Port the 2 calechip invitation mail types with the guest token | MERGED | P2 | S | api, security | MAIL-007 | plan-approval | 0 | 2026-12-05 |
+| MAIL-007c | Identifier hardening and test gaps left from MAIL-007b | BACKLOG | P2 | S | security | MAIL-007b | plan-approval | 0 | 2026-12-05 |
 | MAIL-008 | Port the 3 identity mail types from org-admin-api with golden tests | MERGED | P2 | S | api, security | MAIL-002b | plan-approval | 1 | 2026-12-05 |
 | MAIL-009 | SIMAP_DEVICE_ASSIGN mail type | MERGED | P2 | S | api | MAIL-002b | plan-approval | 1 | 2026-12-05 |
 | MAIL-010 | Pin CI actions by SHA and Docker base images by digest, Dependabot | MERGED | P2 | S | security | MAIL-001 | plan-approval | 0 | 2026-12-04 |
