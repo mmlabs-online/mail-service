@@ -25,7 +25,7 @@ from pydantic import (
 )
 
 from app.mail.apps import APP_PREFIXES
-from app.mail.identifier import is_identifier
+from app.mail.identifier import IDENTIFIER, is_identifier
 from app.mail.text import is_own_validator, is_plain_text
 from app.mail.types import Priority
 from app.render.env import Renderer
@@ -87,6 +87,14 @@ def _compiles(pattern: str) -> bool:
     return True
 
 
+_IDENTIFIER_METADATA = (
+    StringConstraints,
+    annotated_types.MaxLen,
+    annotated_types.MinLen,
+    type(IDENTIFIER),
+)
+
+
 def _check_identifier(name: str, path: str, metadata: list[Any]) -> None:
     """D10: an identifier needs an anchored ASCII pattern and `max_length`, and no normalisation."""
     constraints = [m for m in metadata if isinstance(m, StringConstraints)]
@@ -108,6 +116,11 @@ def _check_identifier(name: str, path: str, metadata: list[Any]) -> None:
         raise RegistryError(
             f"{name}: identifier field {path} needs an anchored ASCII pattern and max_length"
         )
+    if not all(isinstance(m, _IDENTIFIER_METADATA) for m in metadata):
+        # An `AfterValidator` or any object with its own core schema could rewrite the value.
+        raise RegistryError(
+            f"{name}: identifier field {path} must not carry a validator or other metadata"
+        )
 
 
 def _leaf_paths(model: type[MailData], prefix: str, name: str, seen: frozenset[Any]) -> set[str]:
@@ -125,6 +138,7 @@ def _leaf_paths(model: type[MailData], prefix: str, name: str, seen: frozenset[A
     ):
         raise RegistryError(f"{name}: data model {where} has a plain or wrap field validator")
     found: set[str] = set()
+    identifiers: set[str] = set()
     for field_name, info in model.model_fields.items():
         path = f"{prefix}{field_name}"
         inner, _ = _unwrap(info.annotation)
@@ -142,6 +156,7 @@ def _leaf_paths(model: type[MailData], prefix: str, name: str, seen: frozenset[A
             found.add(path)
         elif inner is str and is_identifier(metadata):
             _check_identifier(name, path, metadata)
+            identifiers.add(field_name)
         elif inner is str and is_plain_text(metadata):
             limits = [m.max_length for m in metadata if isinstance(m, annotated_types.MaxLen)]
             if not limits:
@@ -160,6 +175,11 @@ def _leaf_paths(model: type[MailData], prefix: str, name: str, seen: frozenset[A
             or (isinstance(inner, type) and issubclass(inner, Enum))
         ):
             raise RegistryError(f"{name}: field {path} must be PlainText or an allowed type")
+    if identifiers and any(
+        identifiers.intersection(d.info.fields) or "*" in d.info.fields
+        for d in model.__pydantic_decorators__.field_validators.values()
+    ):
+        raise RegistryError(f"{name}: data model {where} has a field validator on an identifier")
     return found
 
 
