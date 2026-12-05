@@ -182,3 +182,199 @@ None reported to me (the orchestrator fills this in from `security-review.md`).
 - MAIL-004 note (plan, for 007b): the idempotency store keeps a body hash, never the body.
 
 Scratch artifacts (not in the repo): the mutation runner and its results are in `/tmp/claude-0/s/800010598047/scratchpad/mut/run.py` and `/tmp/claude-0/s/800010598047/scratchpad/mut/out.tsv`. The TS regeneration is in `/tmp/claude-0/s/800010598047/scratchpad/tsgen/`, and the walker probe is `/tmp/claude-0/s/800010598047/scratchpad/probe.py`. Nothing in the worktree was edited, committed or pushed.
+
+
+
+## Attempt 2 — 2026-12-05
+Verdict: REWORK
+
+Scope: MAIL-007a, rework 1. Branch `ticket/MAIL-007` at `e95acd6`. After `git fetch origin` and `git pull` ("Already up to date"), HEAD is `e95acd6`, the same as `origin/ticket/MAIL-007`. I reviewed the rework commits `git log da3f9d5..HEAD` (`f5b34b4`, `19e51df`, `d7d13d6`, `6e59b88`, `08d94fe`, `ea8b7a5`, plus the merge `e95acd6`). I also re-checked the whole diff `origin/main...HEAD` (102 files, +4246/−38) for regressions. Draft PR mmlabs-online/mail-service#18.
+
+**Summary.** All four Attempt-1 issues and appsec F1 and F2 are fixed in substance, and no regressions turned up. M39, M40 and M41 are now killed, and every walker escape is refused when the type registers. The verdict is still REWORK, for three reasons:
+- The new `re.fullmatch` adds a crash path: a pattern that passes the walker can raise `re.error` on every request.
+- The printable-character guard in the Identifier check has no test that fails without it.
+- The guard that F1's fix list names explicitly (`origin == f"{scheme}://{netloc}"`) has no test that fails without it.
+
+All three fixes are small (about 5 lines of code and 5 test params).
+
+### Checks (run by reviewer)
+- `make check` in the worktree: exit 0.
+  - Ruff: "All checks passed!" and "99 files already formatted".
+  - Mypy: "Success: no issues found in 41 source files".
+  - Pytest: **`808 passed, 1 xfailed`**. This matches impl-log exactly. The xfail is the known MAIL-009 gap.
+- `docker build .`: I could not run it here (no Docker daemon). The GitHub check-runs for `e95acd6` show `docker` success, `check` success and `tier` success.
+
+### Attempt-1 issues and appsec findings
+
+| Item | Status | Evidence |
+|---|---|---|
+| Issue 1 (🔴, D10/AC6) | Fixed, but there is a new defect (Issue 1 below) and a test gap (Issue 2 below) | Values are now ASCII-checked: `identifier.py:18-31`, `test_identifier_value_must_be_ascii`. The walker refuses `\|`, inline flags and `\$` (`model.py:95`, params `alternation`, `inline_flag` and `escaped_dollar`). Mutants W1, W2, W3, I1 and I5 are killed. |
+| Issue 2 (🟡, `extra` collisions) | Fixed | `env.py:52-55`. `test_extra_key_collision_refused` has 3 params. E1, E2 and E3 are killed, and the test never sees the value (`SECRET-value` is asserted absent). |
+| Issue 3 (🟡, caps untested) | Fixed | `test_length_caps_422` has 4 params. M40 and M41 are killed. |
+| Issue 4 (🟡, vacuous test) | Fixed | The `CALECHIP_LEAKY` type and `UndefinedError` assertion: M39 is killed by `test_computed_not_in_subject`. |
+| Appsec F1 (canonical origin) | Fixed, with one test gap (Issue 3 below) | `links.py:32-74`. `app_url` now builds the URL from the parsed key, never the raw string (P11 killed). Every string in F1's table is in `BAD_CANONICAL_ORIGINS` and is tested at both the config gate and `app_url`. |
+| Appsec F2 (walker checks pattern text) | Fixed, as planned for this ticket | The marker carries its own after-mode check, so it is always present when the marker is. Inline flags, `\|` and `\$` are refused. The broad patterns `^.*$` and `^[^x]+$` still register by design (judging pattern tightness stays a review matter). Their values are now limited to printable ASCII without whitespace. See Follow-ups. |
+
+### The marker-order caveat (`IDENTIFIER` before `StringConstraints`)
+**Ruling: this is not a D10 gap. The walker does not need to enforce marker order.**
+
+Evidence: a probe on `Annotated[str, IDENTIFIER, StringConstraints(pattern=r"^[a-z]+$", max_length=8)]`:
+- It registers.
+- The pattern is still enforced. Pydantic adds it as a chain step on the Rust-regex `str` schema, so `ABC` gives `string_pattern_mismatch`.
+- The marker's check still runs: `abc\n`, `a b` and `١٢٣` give `identifier_invalid`.
+
+Why the full match holds anyway:
+- Rust `$` without the `m` flag matches only at the end of the input.
+- The walker refuses `|`, inline flags and `\$`.
+- So for an ASCII value with no whitespace, pydantic's own match already is the anchored full match that D10 requires, whichever order the markers are in.
+
+The Python `re.fullmatch` is therefore redundant in **both** orders:
+- Mutant I3 (fullmatch removed) and mutant I4 (`fullmatch` changed to `match`) both survive. They are equivalent mutants, not test gaps.
+- Its only observable effects are bad ones, which is what Issue 1 is about.
+
+### Mutation check
+I ran this in a throwaway copy (`git archive HEAD` into `/tmp/claude-0/s/800010598047/scratchpad/rv7b`, then `git init`, with a symlink to the worktree's `.venv`; `app` imports from the copy). I applied one mutation at a time, ran the full pytest suite, and reverted with `git checkout`. The worktree was never touched. Baseline in the copy: 808 passed, 1 xfailed.
+- Runner: `/tmp/claude-0/s/800010598047/scratchpad/probes7b/mut.py`
+- Results: `/tmp/claude-0/s/800010598047/scratchpad/probes7b/mut.out`
+
+| # | Mutation | Result | Killing tests |
+|---|---|---|---|
+| M39 | `extra` passed to the subject render | KILLED | `test_computed_not_in_subject`, `test_extra_key_collision_refused[name]` |
+| M40 | `location` cap 500 → 1000 | KILLED | `test_length_caps_422[event__location-500]` |
+| M41 | `recipient_name` cap 200 → 1000 | KILLED | `test_length_caps_422[recipient_name-200]` |
+| M10 | `event.location` declared as `Identifier(^.*$, 256)` | KILLED (it still registers) | 51 tests: `test_matches_ts_reference[*]`, `test_plain_text_rejections_422`, … (values with spaces now give `identifier_invalid`) |
+| M11 | `event.name` declared as `Identifier(^.*$)` | KILLED (registers) | 63 tests, including parity and `test_blank_names_422` |
+| M12 | `actor_name` declared as `Identifier(^.*$)` | KILLED (registers) | 90 tests |
+| M12b | `recipient_name` declared as `Identifier(^.*$)` | KILLED (registers) | 94 tests |
+| M38 | `OrgCode` pattern `^…?\|.*$` | KILLED **by the walker** | `RegistryError` at import (collection fails) |
+| M38b | `OrgCode` pattern `^(?i)…$` | KILLED by the walker | `RegistryError` at import |
+| M38c | `OrgCode` pattern `^…\$` | KILLED by the walker | `RegistryError` at import |
+| M38d | `OrgCode` pattern `^.+$` | KILLED (registers) | `test_bad_org_code_422[*]` ×6, `test_we_reject_what_ts_rejects[org_code_*]` ×3, `test_no_origin_is_503` |
+| M38e | `OrgCode` pattern `^[^x]+$` | KILLED (registers) | same as M38d (9 tests) |
+| I1 | Identifier check: `isascii` removed | KILLED | `test_identifier_value_must_be_ascii`, `test_identifier_loose_class_still_refuses_space_and_newline` |
+| I2 | Identifier check: the whole printable/whitespace check removed | KILLED | `test_identifier_loose_class_still_refuses_space_and_newline` |
+| I2a | Identifier check: only `not ch.isprintable()` removed (whitespace check kept) | **SURVIVED** | none (Issue 2) |
+| I2b | Identifier check: only `ch.isspace()` removed | KILLED | `test_identifier_loose_class_still_refuses_space_and_newline` |
+| I3 | Identifier check: fullmatch removed | SURVIVED (equivalent) | see the marker-order ruling above |
+| I4 | Identifier check: `fullmatch` → `match` | SURVIVED (equivalent) | same |
+| I5 | Marker returns the bare schema (no check at all) | KILLED | `test_identifier_value_must_be_ascii`, `test_identifier_loose_class_…` |
+| W1 | Walker: `\|` refusal removed | KILLED | `test_identifier_misdefined_refused[alternation]` |
+| W2 | Walker: `(?` refusal removed | KILLED | `test_identifier_misdefined_refused[inline_flag]` |
+| W3 | Walker: `\$` refusal removed | KILLED | `test_identifier_misdefined_refused[escaped_dollar]` |
+| P1 | `parse_origin`: `isascii` removed | SURVIVED (equivalent) | Non-ASCII hosts fail `_HOST_RE`. Python 3.12's `.port` refuses non-ASCII digits (`:٤٤٣` gives None). |
+| P2 | `parse_origin`: whitespace/printable check removed | SURVIVED (equivalent) | `urlsplit` strips `\t\n` and leading spaces, so the `scheme://netloc` equality check (l.49) catches them. Other whitespace fails `_HOST_RE`. |
+| P3 | `parse_origin`: `_valid_host` removed | KILLED | 12 tests: `test_app_origins_bad_origin_rejected[…\\.calechip…, -a…, …"onmouseover, <x>, trailing dot, %25eth0]`, `test_app_url[none_bad_0,6,7,13,14,15]` |
+| P4 | `_valid_host`: `%` (IPv6 zone id) refusal removed | KILLED | `test_app_origins_bad_origin_rejected[https://[::1%25eth0]]`, `test_app_url[none_bad_15]` |
+| P5 | `_valid_host`: `ip_address` check removed | SURVIVED (equivalent on Python 3.12) | `urlsplit` already raises on `[nope]`. Keep it as defence in depth. |
+| P6 | `parse_origin`: `port == 0` refusal removed | KILLED | `…[https://calechip.example.test:0]`, `test_app_url[none_bad_10]` |
+| P7 | `parse_origin`: `origin != f"{scheme}://{netloc}"` check removed | **SURVIVED** | none (Issue 3). `https://x.test?`, `https://x.test#` and `HTTPS://x.test` are then accepted. |
+| P8 | `parse_origin`: `"@" in netloc` removed | SURVIVED (equivalent) | The username/password check already catches `@`. |
+| P9 | `parse_origin`: empty-port refusal removed | KILLED | `…[https://calechip.example.test:]`, `test_app_url[none_bad_12]` |
+| P10 | `parse_origin`: `.lower()` removed | SURVIVED (equivalent) | `urlsplit().hostname` is already lowercase. |
+| P11 | `app_url` returns the raw input | KILLED | `test_app_url[canonical_lowercase_default_port]` |
+| P12 | `app_url` always appends `:port` | KILLED | 28 tests (parity, goldens, `test_app_url`) |
+| E1 | `env.py` collision check removed | KILLED | `test_extra_key_collision_refused[_subject, _content_template, name]` |
+| E2 | Collision set without data keys | KILLED | `test_extra_key_collision_refused[name]` |
+| E3 | Collision set without `_subject` | KILLED | `test_extra_key_collision_refused[_subject]` |
+
+Totals:
+- 37 mutants: 28 killed, 7 survived as equivalent (I3, I4, P1, P2, P5, P8, P10), and 2 survived as real test gaps (I2a, P7).
+- Every walker escape (`|`, inline flag, `\$`) is now refused at registration.
+- The free-text-as-`Identifier(^.*$)` swaps (M10 to M12b) still register. The anchored `^.*$` is allowed by design. The value check now refuses spaces, so text with spaces can no longer slip through this way.
+
+### Acceptance criteria
+- [x] AC1 to AC5, AC7 and AC8: no change since Attempt 1. The rework left goldens, templates and calechip models untouched. `test_matches_ts_reference` (16 cases), `test_golden[×5]`, `test_dates_match_ts_table`, `test_event_links_*` and `test_422_details_have_no_values` all pass, and the full suite is green (808 passed).
+- [x] AC6: an identifier without an anchored ASCII pattern and a `max_length` is refused at registration.
+  - Evidence: `test_identifier_misdefined_refused` (13 params), and M38, M38b and M38c are refused at import.
+  - The value is ASCII-only (D10): `test_identifier_value_must_be_ascii`.
+  - The criterion holds. Issue 1 is a robustness defect in the guard the rework added, not a hole in AC6.
+- **Pending, for the orchestrator (from Attempt 1, still open):** copy the allowed-diff list into the PR #18 body. It must include "years 0001-0099 accepted".
+
+**Ming verification after merge** (for the PR body):
+- Open each of the 5 types in a real mail client via Mailpit and compare with a mail calechip sends today.
+- Before calechip P6a: the production `APP_URL` bare-origin check and the Q3 measurement.
+- **New:** `parse_origin` is now stricter, and the config gate uses it for **every** app (simap too). Before deploying, confirm that every staging and production `MAIL_APP_ORIGINS` entry is canonical: an ASCII DNS host, no `_`, no trailing dot, no `?` or `#`, no path. Otherwise the service refuses to start.
+
+### Issues
+#### Issue 1 — 🟡 should-fix — the D10 guard lets through patterns that crash at request time (introduced by this rework)
+- **Where**: `app/mail/identifier.py:24` (`re.fullmatch(pattern, value)`) and `app/registry/model.py:89-98` (`_check_identifier`).
+- **Expected**: R3/AC6 say a type is "checked when it is registered". A type that passes the walker should validate its values and return a 422 for bad ones, never crash.
+- **Actual**: the field pattern is enforced twice:
+  - by pydantic's Rust regex, which checks the pattern syntax when the model class is built;
+  - by Python `re.fullmatch` in the marker check, which compiles the pattern lazily at the first request.
+
+  A pattern that Rust accepts and Python refuses passes the walker. Every value then crashes inside validation. Probe: `/tmp/claude-0/s/800010598047/scratchpad/probes7b/engine.py`.
+  - `^\p{Ll}+$` registers. `"abc"` and `"a"` then raise `re.error` ("bad escape \p"). `re.error` is not a `ValueError`, so pydantic does not turn it into a 422: it escapes as an unhandled exception (a 500).
+  - `^[[:lower:]]+$` registers. Rust reads it as an ASCII class, Python as a different set, so every valid value gets `identifier_invalid`. This fails closed, but it shows that the two engines disagree.
+
+  No current type is affected, because `OrgCode` and `EventId` use plain classes. Given the marker-order ruling above, the fullmatch adds no safety, only this risk.
+- **Fix instruction**:
+  1. In `_check_identifier`, refuse any pattern that Python `re` cannot compile. Add a helper next to it:
+     ```python
+     def _compiles(p: str) -> bool:
+         try:
+             re.compile(p)
+         except re.error:
+             return False
+         return True
+     ```
+     Then add `or not all(_compiles(p) for p in patterns)` to the condition at `model.py:89-98`, and keep the error message as it is. `re` is already imported in `model.py`. The walker reads patterns from metadata whatever the marker order, so this covers both orders.
+  2. Add the param `python_incompatible`, `Annotated[str, StringConstraints(pattern=r"^\p{Ll}+$", max_length=8), IDENTIFIER]`, to `tests/test_identifier.py::test_identifier_misdefined_refused`. It fails without step 1, because the type registers today.
+  3. Correct the marker docstring (`identifier.py:39-41`). The fullmatch is defence in depth and is redundant with pydantic's Rust match. When `IDENTIFIER` comes before `StringConstraints`, the fullmatch is skipped, but pydantic still enforces the pattern. (Optional: drop the fullmatch entirely and say so. Either way is acceptable once step 1 is in.)
+
+#### Issue 2 — 🟡 should-fix — tests: the Identifier check's printable-character guard is untested
+- **Where**: `app/mail/identifier.py:23`; `tests/test_identifier.py:137-145`.
+- **Expected**: F2 fix item 1 says to refuse any character with `not ch.isprintable() or ch.isspace()`. Each half needs a test that fails without it.
+- **Actual**: mutant I2a, which drops `not ch.isprintable()`, survives the full suite. The test's values (`a b`, `a\nb`, `a\tb`, `aé`) are all caught by the whitespace or ASCII checks. With a loose pattern such as `^[^x]+$`, control characters like `\x00` and `\x7f` would then validate.
+- **Fix instruction**: add `"a\x00b"` and `"a\x7fb"` to the value list in `test_identifier_loose_class_still_refuses_space_and_newline`. Optionally rename the test to `…_refuses_space_control_and_newline`. Both values must give `["identifier_invalid"]`.
+
+#### Issue 3 — 🟡 should-fix — tests: F1's "anything `urlsplit` would strip" guard is untested
+- **Where**: `app/render/links.py:49` (`origin != f"{parts.scheme}://{parts.netloc}"`); `tests/test_config.py:197-215` (`BAD_CANONICAL_ORIGINS`).
+- **Expected**: F1's fix list names this check explicitly ("catches anything `urlsplit` stripped"). Before the rework, the code refused a trailing `?` or `#` with an explicit check (`origin.endswith(("?", "#"))`). This check now replaces that one.
+- **Actual**: mutant P7 (check removed) survives. Without it, `https://x.test?`, `https://x.test#` and `HTTPS://x.test` all pass `parse_origin` and the config gate. The whitespace cases in the list never reach this line, because the earlier check at l.39 refuses them first.
+- **Fix instruction**: add `"https://calechip.example.test?"`, `"https://calechip.example.test#"` and `"HTTPS://calechip.example.test"` to `BAD_CANONICAL_ORIGINS`. They then run in both `test_app_origins_bad_origin_rejected` and `test_app_url`. I checked that each one gives `None` with the fix and is accepted without it.
+
+### Rules (CLAUDE.md)
+- R1: no violations.
+  - The Identifier error is fixed text (`identifier_invalid` / "Invalid identifier"), and `test_identifier_error_never_holds_the_value` covers `str(exc)`, `errors()` and `msg`.
+  - The collision `ValueError` carries key names only (tested).
+  - The config gate messages carry no origin value (existing sentinel test).
+- R3: met. Issue 1 is a robustness gap in the registration check for a future type.
+- R4: links are built from the canonical parsed origin only (P11 killed). Autoescape is unchanged.
+- D10: met, see AC6 and the marker-order ruling.
+- Scope:
+  - Rework files: `identifier.py`, `model.py`, `env.py` and `links.py` are plan files. `tests/test_config.py` is not in the plan's file list, but the change is test-only and justified by F1 in the rework table.
+  - `work/batches` and `work/backlog.md` diffs come from the merge with `main` or are state updates.
+  - No out-of-plan `app/` file.
+
+### Blockers from review agents
+None. Appsec F1 and F2 were 🟡 and are addressed above. The orchestrator fills this in from `security-review.md`.
+
+### Nits (do not block)
+- impl-log says "No out-of-plan files". Name `tests/test_config.py` and the stricter `parse_origin`, which now affects the config gate for every app, under Out-of-plan files, and note the startup impact.
+- `links.py:51`: `"@" in parts.netloc` is redundant with the userinfo check (P8). `links.py:46`: `.lower()` is redundant, because `urlsplit().hostname` is already lowercase (P10). Both are harmless; keep or drop them.
+- `https://x.test:0443` is accepted and serialised as `https://x.test`. This is harmless, since the output is canonical.
+- Attempt-1 nits are resolved: `ticket.md` now has the PR link and `Attempts 1`, and the belt-and-braces comment was added at `model.py:88`.
+
+### Follow-ups (out of scope)
+- F2 remainder, for MAIL-007b (`guest_token`):
+  - The walker cannot judge pattern tightness. `^.*$` and `^[^x]+$` still register and accept `../?#@`.
+  - Either give the token pattern an explicit class (for example `^[A-Za-z0-9_-]{64}$`) and percent-encode it in links, or decide with appsec whether `_check_identifier` should also refuse an unescaped `.`, `[^`, `\S`, `\W` and `\D`.
+  - Record this in the MAIL-007b plan.
+- The walker allows an `AfterValidator` placed after `IDENTIFIER` (or after PlainText). Such a validator can rewrite the value after the checks: the probe turned `abc` into `abc/../é\n`.
+  - This is the existing design for after-mode validators, and it is trusted to code review.
+  - Open a `debt` issue (label `project:mail-service`) to consider making the marker check run last, or restricting after-validators on Identifier fields.
+- Carried over from Attempt 1, still open:
+  - `/v1/preview` OpenAPI should list the 503.
+  - The 422 echoes unknown key names (appsec F3).
+  - Appsec F4 (log line and `Retry-After` for the 503), F5 (request body cap).
+  - MAIL-006: keep the first origin as the app URL.
+
+Scratch artifacts (not in the repo), all under `/tmp/claude-0/s/800010598047/scratchpad/`:
+- `probes7b/mut.py` and `probes7b/mut.out`: the mutation runner and its results.
+- `probes7b/order.py`: the marker-order and transforming-validator probe.
+- `probes7b/engine.py`: the Rust/Python regex mismatch probe.
+- `probes7b/origin.py`: the origin canonicalisation probe.
+- `check2.log`: the `make check` log.
+
+Nothing in the worktree was edited, committed or pushed. No `.env*` file or anything under `~/.config` was opened.

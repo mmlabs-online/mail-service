@@ -2,14 +2,14 @@
 
 | Field | Value |
 |---|---|
-| State | REVIEW |
+| State | IN_PROGRESS |
 | Priority | P2 |
 | Size | M |
 | Areas | api, security |
 | Gate | plan-approval |
 | Depends on | MAIL-002b |
 | Needs Ming | — |
-| Attempts | 1 |
+| Attempts | 2 |
 | Created | 2026-12-04 |
 | Claimed by | claude@2026-12-05T03:05:03Z |
 | PR | https://github.com/mmlabs-online/mail-service/pull/18 |
