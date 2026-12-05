@@ -70,6 +70,7 @@ async def client() -> AsyncIterator[AsyncClient]:
 FIXTURE_TEMPLATES = Path(__file__).resolve().parent / "fixtures" / "templates"
 
 ORIGINS = {
+    "admin": ["https://admin.example.test"],
     "simap": ["https://simap.example.test"],
     "calechip": ["https://calechip.example.test"],
 }

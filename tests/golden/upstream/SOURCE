@@ -1,0 +1,3 @@
+org-admin-api commit: eee8c4726640446fd666881b1c0e59aa6f6e130c
+app/modules/email/messages.py sha256: 0a80c177a4fb8488e33e9743cf7285bdaeb2f4dce01de0358908831d4ded5954
+app/modules/email/assets/logo-text.png sha256: 8fe73f9b7f68f0b896bb2af4629cf15aa162b408da9dd7a3d191a2b693f17405
