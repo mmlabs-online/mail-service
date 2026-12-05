@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| State | DONE |
+| State | MERGED |
 | Priority | P1 |
 | Size | S |
 | Areas | architecture, security |
@@ -46,6 +46,7 @@ docs/spec-v1.md §7–§8; D6, D7, D8; split from MAIL-003b (`work/tickets/MAIL-
 - Manual: —
 
 ## Notes / answers from Ming
+- Merge approved (2026-12-05, Ming: "merge #19", D19) — squash-merged by claude as 6b30475.
 Split approved by Ming (2026-12-04, batch 2026-12-04-2 Q12). The design is in the parent plan's Split proposal; it still gets its own plan and plan approval.
 
 ## Handoff
@@ -55,3 +56,4 @@ Split approved by Ming (2026-12-04, batch 2026-12-04-2 Q12). The design is in th
 - 2026-12-05 — claude — Implemented in 5 commits (make check green: 646 passed, 1 xfailed). impl-log.md written. REVIEW.
 - 2026-12-05 — claude — Attempt 1 rework done (review issues 1-4, security 🟢-1, nits; make check green: 648 passed, 1 xfailed). REVIEW.
 - 2026-12-05 — claude — Review attempt 2 PASS (appsec attempt 1 PASS; 🟢-1 implemented and reviewed). State DONE; PR #19 ready. Ming: M-7 staging allowlist before deploy; not set in production.
+- 2026-12-05 — claude — PR #19 squash-merged (6b30475) on Ming's instruction under D19. State MERGED.
