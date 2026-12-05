@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| State | IN_PROGRESS |
+| State | REVIEW |
 | Priority | P2 |
 | Size | M |
 | Areas | api, security |
@@ -48,3 +48,4 @@ docs/spec-v1.md §5 (CALECHIP_* rows), §9 calechip; calechip `supabase/function
 ## Handoff
 - 2026-12-04 — claude — BACKLOG; created from the spec §10 plan (spaceM debt issue #82). Gate `plan-approval`: touches High paths (`app/**`).
 - 2026-12-05 — claude — PLANNING (batch 2026-12-05-1); claimed.
+- 2026-12-05 — claude — IMPLEMENT (slice a: 5 event types) done, State REVIEW; see impl-log Attempt 1. Invitations are MAIL-007b. Not run: `docker build` (no Docker daemon).
