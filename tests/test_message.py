@@ -7,7 +7,7 @@ import pytest
 from pydantic import HttpUrl
 
 from app.core.errors import InvalidDataError
-from app.mail.types import Priority, RenderedMail
+from app.mail.types import InlinePart, Priority, RenderedMail
 from app.registry import Registry
 from app.render.compose import compose
 from app.render.message import build_email
@@ -118,3 +118,40 @@ def test_valid_recipient_ok() -> None:
     assert build_email(_rm(), to="first.last+tag@sub.example.com")["To"] == (
         "first.last+tag@sub.example.com"
     )
+
+
+def _inline_rm(*parts: InlinePart) -> RenderedMail:
+    return _rm(html='<p><img src="cid:pic@example.test"></p>', inline=parts)
+
+
+PIC = InlinePart(
+    cid="pic@example.test", maintype="image", subtype="png", data=b"\x89PNG\r\n\x1a\nx"
+)
+
+
+def test_inline_part_attached_once_as_related() -> None:
+    msg = build_email(_inline_rm(PIC), to="a@example.com")
+    assert msg.get_content_type() == "multipart/alternative"
+    text, html = list(msg.iter_parts())
+    assert text.get_content_type() == "text/plain"
+    assert html.get_content_type() == "multipart/related"
+    body, image = list(html.iter_parts())
+    assert body.get_content_type() == "text/html"
+    assert image.get_content_type() == "image/png"
+    assert image["Content-ID"] == "<pic@example.test>"
+    assert image.get_content_disposition() == "inline"
+    assert image.get_filename() is None
+    assert image.get_content() == PIC.data
+    assert sum(1 for p in msg.walk() if p["Content-ID"] is not None) == 1
+
+
+def test_build_twice_one_part_each() -> None:
+    rendered = _inline_rm(PIC)
+    for _ in range(2):
+        msg = build_email(rendered, to="a@example.com")
+        assert sum(1 for p in msg.walk() if p.get_content_type() == "image/png") == 1
+
+
+def test_no_inline_parts_plain_alternative() -> None:
+    msg = build_email(_rm(), to="a@example.com")
+    assert [p.get_content_type() for p in msg.iter_parts()] == ["text/plain", "text/html"]

@@ -7,7 +7,9 @@ from app.mail.types import RenderedMail
 
 
 def build_email(rendered: RenderedMail, *, to: str) -> EmailMessage:
-    """multipart/alternative (text, then html). No From/Date/Message-ID: the transport sets them.
+    """multipart/alternative (text, then html); html becomes multipart/related with inline parts.
+
+    No From/Date/Message-ID: the transport sets them.
 
     Raises `ValueError` (never naming the address) unless `to` is exactly one plain address.
     """
@@ -31,4 +33,12 @@ def build_email(rendered: RenderedMail, *, to: str) -> EmailMessage:
     msg["Subject"] = rendered.subject
     msg.set_content(rendered.text, charset="utf-8", cte="quoted-printable")
     msg.add_alternative(rendered.html, subtype="html", charset="utf-8", cte="quoted-printable")
+    if rendered.inline:
+        html_part = msg.get_body(preferencelist=("html",))
+        if html_part is None:  # unreachable: the HTML alternative was just added
+            raise RuntimeError("html part missing")
+        for part in rendered.inline:
+            html_part.add_related(
+                part.data, maintype=part.maintype, subtype=part.subtype, cid=f"<{part.cid}>"
+            )
     return msg

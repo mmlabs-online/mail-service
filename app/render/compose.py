@@ -13,6 +13,7 @@ from app.core.errors import (
 )
 from app.mail.types import RenderedMail
 from app.registry.model import Registry
+from app.render.assets import inline_parts
 from app.render.links import check_links
 
 
@@ -51,4 +52,5 @@ def compose(
         subject=subject,
         html=html,
         text=text,
+        inline=inline_parts(mail_type.layout, html),
     )
