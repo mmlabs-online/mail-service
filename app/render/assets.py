@@ -21,7 +21,9 @@ def load_inline(path: Path, cid: str) -> InlinePart:
 
 
 # Layout name -> parts it may reference as `cid:`. Loaded once at import.
-LAYOUT_INLINE: Final[Mapping[str, tuple[InlinePart, ...]]] = {}
+LAYOUT_INLINE: Final[Mapping[str, tuple[InlinePart, ...]]] = {
+    "mmlabs": (load_inline(ASSETS_DIR / "logo-text.png", "logo-text@mmlabs.online"),),
+}
 
 
 def inline_parts(layout: str, html: str) -> tuple[InlinePart, ...]:

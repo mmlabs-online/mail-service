@@ -9,11 +9,14 @@ from pydantic import HttpUrl
 from app.core.errors import InvalidDataError
 from app.mail.types import InlinePart, Priority, RenderedMail
 from app.registry import Registry
+from app.render.assets import ASSETS_DIR
 from app.render.compose import compose
 from app.render.message import build_email
 from tests.conftest import ORIGINS
 from tests.fixtures.example_type import ExampleData
 from tests.test_compose import GOOD
+
+LOGO = ASSETS_DIR / "logo-text.png"
 
 
 def _rm(**kw: str) -> RenderedMail:
@@ -154,4 +157,45 @@ def test_build_twice_one_part_each() -> None:
 
 def test_no_inline_parts_plain_alternative() -> None:
     msg = build_email(_rm(), to="a@example.com")
+    assert [p.get_content_type() for p in msg.iter_parts()] == ["text/plain", "text/html"]
+
+
+def _example(registry: Registry, app: str) -> RenderedMail:
+    data = {
+        "recipient_name": "Ánh",
+        "note": "hello",
+        "starts_at": "2026-12-04T09:00:00+07:00",
+        "link": f"https://{app}.example.test/x",
+        "org_name": None,
+    }
+    return compose(
+        registry,
+        caller_app=app,
+        type_name=f"{app.upper()}_EXAMPLE_NOTICE",
+        data=data,
+        origins=ORIGINS,
+    )
+
+
+def test_inline_logo_attached_once(example_registry: Registry) -> None:
+    rendered = _example(example_registry, "simap")
+    assert rendered.html.count("cid:logo-text@mmlabs.online") == 1
+    msg = build_email(rendered, to="a@example.com")
+    text, html = list(msg.iter_parts())
+    assert (text.get_content_type(), html.get_content_type()) == ("text/plain", "multipart/related")
+    body, image = list(html.iter_parts())
+    assert body.get_content_type() == "text/html"
+    assert image.get_content_type() == "image/png"
+    assert [p["Content-ID"] for p in msg.walk() if p["Content-ID"] is not None] == [
+        "<logo-text@mmlabs.online>"
+    ]
+    assert image.get_content_disposition() == "inline"
+    assert image.get_filename() is None
+    assert image.get_content() == LOGO.read_bytes()
+
+
+def test_inline_part_only_when_cid_referenced(example_registry: Registry) -> None:
+    rendered = _example(example_registry, "calechip")
+    assert rendered.inline == ()
+    msg = build_email(rendered, to="a@example.com")
     assert [p.get_content_type() for p in msg.iter_parts()] == ["text/plain", "text/html"]
