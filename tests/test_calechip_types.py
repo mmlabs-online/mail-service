@@ -203,6 +203,18 @@ def test_plain_text_accepted(registry: Registry, value: str) -> None:
     assert value.replace("&", "&amp;") in _compose(registry, _data(event__location=value)).html
 
 
+@pytest.mark.parametrize(
+    ("field", "cap"),
+    [("recipient_name", 200), ("actor_name", 200), ("event__name", 500), ("event__location", 500)],
+)
+def test_length_caps_422(registry: Registry, field: str, cap: int) -> None:
+    assert _compose(registry, _data(**{field: "x" * cap})).subject
+    reasons = _reasons(registry, _data(**{field: "x" * (cap + 1)}))
+    path = "data." + field.replace("event__", "event.")
+    assert reasons[0][0] == path
+    assert reasons[0][1] in {"string_too_long", "too_long"}
+
+
 @pytest.mark.parametrize("value", [None, "", "   "])
 def test_location_blank_or_absent_no_row(registry: Registry, value: object) -> None:
     for data in (_data(event__location=value), _drop(_data(), "event.location")):
