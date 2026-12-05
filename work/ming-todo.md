@@ -2,7 +2,7 @@
 
 Agents read this before `/run`. A ticket waits on an item only if it lists the item in `Needs Ming`.
 Tick (`- [ ] M-8 calechip switch (P6a) gate (MAIL-007, batch 2026-12-05-1 Q19): before switching calechip to mail-service, run a read-only count on calechip production data of event names, locations and display names that `PlainText` would reject (e.g. `TP.HCM`, `P.Bến Nghé`, meeting links, `Node.js`) or that exceed 500/200 chars. If any, open a `decision` issue (calechip nulls the location vs a `LocationText` type). Also confirm calechip's production `APP_URL` has no path (Q18).
-- [ ] M-9 Deploy config (D3, D9): set `MAIL_APP_ORIGINS` in the mail-service deploy envs with `admin` = the union of every app origin serving the identity pages, `calechip` = the calechip app URL first, `simap` = `https://simap.mmlabs.online`. Until set, links fail closed. Needed by P5.
+- [ ] M-9 Deploy config (D3, D9): set `MAIL_APP_ORIGINS` in the mail-service deploy envs with `admin` = the union of every app origin serving the identity pages, `calechip` = the calechip app URL first, `simap` = `https://simap.mmlabs.online`. Until set, links fail closed. Every entry must be canonical (MAIL-007): lowercase `https`, ASCII DNS host, no `_`, no trailing dot, no path, `?` or `#` — otherwise the service refuses to start. Needed by P5.
 - [x]`) and date items when done. `/run` adds plan-approval and escalation items here.
 Never write a secret value here: name the secret and where Ming puts it.
 
