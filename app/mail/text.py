@@ -38,6 +38,7 @@ _SCHEMES = (
 )
 _LINKISH = re.compile(
     r"://"
+    r"|=\?"  # RFC 2047 encoded-word introducer: EmailMessage would decode it into a header
     r"|www\."
     r"|\w@\w"
     rf"|\b(?:{_SCHEMES}):\S"
