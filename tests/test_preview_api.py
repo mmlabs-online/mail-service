@@ -1,8 +1,11 @@
+import json
 import logging
+from collections.abc import AsyncIterator
 
 import pytest
 from httpx import ASGITransport, AsyncClient
 
+from app.api.body import MAX_BODY_BYTES
 from app.main import create_app
 from app.registry import Registry
 from app.render.compose import compose
@@ -183,3 +186,55 @@ async def test_preview_request_body_in_openapi(example_registry: Registry) -> No
         "schema"
     ]
     assert schema["required"] == ["type", "data"]
+
+
+async def test_preview_openapi_statuses(example_registry: Registry) -> None:
+    async with _client(example_registry) as c:
+        spec = (await c.get("/openapi.json")).json()
+    operation = spec["paths"]["/v1/preview"]["post"]
+    assert {"401", "403", "411", "413", "415", "422", "503"} <= set(operation["responses"])
+    schema = operation["requestBody"]["content"]["application/json"]["schema"]
+    assert "$defs" not in schema
+    assert "$ref" not in json.dumps(schema)
+    assert "x-mail-app" not in json.dumps(operation).lower()
+
+
+async def test_preview_body_limits_411(example_registry: Registry) -> None:
+    async def chunked() -> AsyncIterator[bytes]:
+        yield json.dumps(_body()).encode()
+
+    async with _client(example_registry) as c:
+        r = await c.post(
+            "/v1/preview", content=chunked(), headers={**SIMAP, "Content-Type": "application/json"}
+        )
+    assert r.status_code == 411
+    assert r.json()["error"]["code"] == "length_required"
+
+
+async def test_preview_body_limits_413(example_registry: Registry) -> None:
+    async with _client(example_registry) as c:
+        at_cap = await c.post(
+            "/v1/preview",
+            content=b" " * MAX_BODY_BYTES,
+            headers={**SIMAP, "Content-Type": "application/json"},
+        )
+        over = await c.post(
+            "/v1/preview",
+            content=b" " * (MAX_BODY_BYTES + 1),
+            headers={**SIMAP, "Content-Type": "application/json"},
+        )
+    assert at_cap.status_code == 422  # passes the size checks, then fails validation
+    assert at_cap.json()["error"]["code"] == "validation_error"
+    assert over.status_code == 413
+    assert over.json()["error"]["code"] == "payload_too_large"
+
+
+async def test_preview_body_limits_415(example_registry: Registry) -> None:
+    async with _client(example_registry) as c:
+        r = await c.post(
+            "/v1/preview",
+            content=json.dumps(_body()).encode(),
+            headers={**SIMAP, "Content-Type": "text/plain"},
+        )
+    assert r.status_code == 415
+    assert r.json()["error"]["code"] == "unsupported_media_type"

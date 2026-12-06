@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| State | PLANNING |
+| State | IN_PROGRESS |
 | Priority | P2 |
 | Size | S |
 | Areas | security |
@@ -39,8 +39,9 @@ Close the review findings MAIL-007b merged with: pin the untested rules and stop
 - [ ] spaceM#96 updated with the PR link.
 
 ## Notes / answers from Ming
-—
+- 2026-12-06 — Q60 (b) generic identifier re-check in compose; Q61 hook refusals on every `MailData`; Q62 nested-field refusal only when the subtree holds an identifier (all defaults).
 
 ## Handoff
 - 2026-12-05 — claude — BACKLOG; created from MAIL-007b's review findings (PR #20 merged before the reviewer verdict). Touches High paths (`app/**`).
 - 2026-12-06 — claude — PLANNING; claimed (proposed to Ming 2026-12-05, no objection). Planner dispatched.
+- 2026-12-06 — claude — Plan approved by Ming (Q60–Q62 defaults). IMPLEMENT.

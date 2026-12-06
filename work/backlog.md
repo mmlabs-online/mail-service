@@ -15,13 +15,13 @@ This board is changed only on `main`; each ticket's `ticket.md` is the source of
 | MAIL-003 | In-memory priority queue and worker, Gmail SMTP transport, console and Mailpit transports | MERGED | P1 | M | architecture, security | MAIL-001 | plan-approval | 1 | 2026-12-04 |
 | MAIL-003b | Dispatcher: priority queue, pacing, retry, drain, staging allowlist, status store, lifespan | MERGED | P1 | M | architecture, security | MAIL-003 | plan-approval | 2 | 2026-12-04 |
 | MAIL-003c | Dispatcher slice 2: staging allowlist, production refusal, lifespan and wiring, app logging | MERGED | P1 | S | architecture, security | MAIL-003b | plan-approval | 1 | 2026-12-05 |
-| MAIL-004a | Request body limits (411/413/415) for /v1/preview, preview OpenAPI 503, Retry-After and mail_type_unconfigured log | IN_PROGRESS | P1 | S | api, security | MAIL-003c | plan-approval | 0 | 2026-12-06 |
-| MAIL-004 | POST /v1/messages and GET /v1/messages/{id} with in-memory idempotency | PLANNING | P1 | M | api, security | MAIL-002b, MAIL-003c, MAIL-004a | plan-approval | 0 | 2026-12-06 |
+| MAIL-004a | Request body limits (411/413/415) for /v1/preview, preview OpenAPI 503, Retry-After and mail_type_unconfigured log | MERGED | P1 | S | api, security | MAIL-003c | plan-approval | 0 | 2026-12-06 |
+| MAIL-004 | POST /v1/messages and GET /v1/messages/{id} with in-memory idempotency | IN_PROGRESS | P1 | M | api, security | MAIL-002b, MAIL-003c, MAIL-004a | plan-approval | 0 | 2026-12-06 |
 | MAIL-005 | Pause sending on Gmail quota/auth errors, GET /v1/status and Zalo alert to Ming | BACKLOG | P1 | S | api, security | MAIL-003c | plan-approval | 0 | 2026-12-04 |
 | MAIL-006 | Caller authentication via org-admin-api introspection, abuse rate limits | BACKLOG | P1 | M | auth, security, api | MAIL-004, org-admin-api introspection ticket (spaceM#81) | plan-approval | 0 | 2026-12-04 |
 | MAIL-007 | Port the 7 calechip mail types with golden tests | MERGED | P2 | M | api, security | MAIL-002b | plan-approval | 2 | 2026-12-05 |
 | MAIL-007b | Port the 2 calechip invitation mail types with the guest token | MERGED | P2 | S | api, security | MAIL-007 | plan-approval | 0 | 2026-12-05 |
-| MAIL-007c | Identifier hardening and test gaps left from MAIL-007b | PLANNING | P2 | S | security | MAIL-007b | plan-approval | 0 | 2026-12-06 |
+| MAIL-007c | Identifier hardening and test gaps left from MAIL-007b | IN_PROGRESS | P2 | S | security | MAIL-007b | plan-approval | 0 | 2026-12-06 |
 | MAIL-008 | Port the 3 identity mail types from org-admin-api with golden tests | MERGED | P2 | S | api, security | MAIL-002b | plan-approval | 1 | 2026-12-05 |
 | MAIL-009 | SIMAP_DEVICE_ASSIGN mail type | MERGED | P2 | S | api | MAIL-002b | plan-approval | 1 | 2026-12-05 |
 | MAIL-010 | Pin CI actions by SHA and Docker base images by digest, Dependabot | MERGED | P2 | S | security | MAIL-001 | plan-approval | 0 | 2026-12-04 |

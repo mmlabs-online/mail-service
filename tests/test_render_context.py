@@ -1,5 +1,6 @@
 """`app_url()`, the `MailType.context` hook and the `extra` merge (MAIL-007)."""
 
+import logging
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
@@ -8,7 +9,7 @@ import pytest
 from jinja2.exceptions import UndefinedError
 from pydantic import Field
 
-from app.core.errors import InvalidDataError, ServiceUnavailableError
+from app.core.errors import RETRY_AFTER_SECONDS, InvalidDataError, ServiceUnavailableError
 from app.mail.text import PlainText
 from app.registry import MailData, MailType, Registry, build_registry
 from app.render.compose import compose
@@ -153,6 +154,21 @@ def test_no_origin_is_503_after_validation(ctx_registry: Registry) -> None:
     with pytest.raises(InvalidDataError):
         _compose(ctx_registry, {"name": "x" * 51}, origins={})
     assert not _SEEN
+
+
+def test_no_origin_503_retry_after_and_log(
+    ctx_registry: Registry, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    with pytest.raises(ServiceUnavailableError) as exc:
+        _compose(ctx_registry, {"name": "SENTINEL-name-7c1d"}, origins={})
+    assert exc.value.headers == {"Retry-After": "30"}
+    assert exc.value.headers == {"Retry-After": str(RETRY_AFTER_SECONDS)}
+    lines = [r for r in caplog.records if r.getMessage().startswith("mail_type_unconfigured")]
+    assert len(lines) == 1
+    assert lines[0].levelno == logging.WARNING
+    assert lines[0].getMessage() == "mail_type_unconfigured type=CALECHIP_CTX app=calechip"
+    assert "SENTINEL-name-7c1d" not in caplog.text
 
 
 def test_types_without_context_unchanged(ctx_registry: Registry) -> None:
