@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| State | DONE |
+| State | MERGED |
 | Priority | P1 |
 | Size | S |
 | Areas | api, security |
@@ -30,9 +30,11 @@ MAIL-004 plan, Part A (`ticket/MAIL-004`: `work/tickets/MAIL-004/plan.md`; copie
 - [x] A1–A7 of the plan's "Part A — MAIL-004a" table.
 
 ## Notes / answers from Ming
+- Merge approved (2026-12-06, Ming)
 - 2026-12-06 — Q41 split, Q48 30 s, Q56 constants, Q57 D12 (all defaults).
 
 ## Handoff
 - 2026-12-06 — claude — Created from the MAIL-004 split (Q41). Plan Part A approved by Ming. IN_PROGRESS (batch 2026-12-05-1, ticket 6).
 - 2026-12-06 — claude — IMPLEMENT done (4 commits, `make check` 997 passed, 1 xfailed); impl-log Attempt 1. REVIEW.
 - 2026-12-06 — claude — Reviewer Attempt 1 PASS (2 test 🟡), appsec Attempt 1 PASS (1 🟡: >4300-digit Content-Length → 500). All three fixed by the orchestrator in one commit (1000 passed). DONE; PR ready for Ming. Follow-ups: CI `timeout-minutes` debt; org-admin-api same `int()` 500 (R8, debt); proxy body cap (M-10); key-name echo spaceM#94 before `/v1/messages` ships.
+- 2026-12-06 — claude — PR #22 squash-merged by claude on Ming's instruction (D19: DONE, reviewer PASS, no 🔴, CI green, not draft, clean) as a4934b4.
