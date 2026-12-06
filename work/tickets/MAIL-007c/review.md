@@ -281,3 +281,59 @@ Probe scripts: `/tmp/claude-0/s/800010598047/scratchpad/rv7c-a2-probes/ownok.py`
 - The changed files are `app/registry/model.py`, the two test files and `impl-log.md`. All are in the plan or are the follow-up the reviews asked for.
 - No R1 regression: the re-check messages hold the type name and field path only.
 - `model.py` is a High path. Ming's PR review / D19 rule still applies.
+
+
+
+
+## Attempt 3 — 2026-12-06 (delta)
+
+Verdict: PASS
+
+Reviewed as `reviewer` and `appsec-engineer`. Scope: `git diff c093358..origin/ticket/MAIL-007c` (871ff7e fix, 1292f8d impl-log and review). I probed in a fresh throwaway copy, `/tmp/claude-0/s/800010598047/scratchpad/rv7c-a3/` (from `git archive origin/ticket/MAIL-007c`, venv symlinked). I did not edit, commit or push anything in the worktree.
+
+871ff7e closes 🟡1. It is the exact fix I proposed in Attempt 2, now covered by tests, and nothing regresses.
+
+### Checks (run myself)
+- `ruff check .`: "All checks passed!"
+- `ruff format --check .`: "105 files already formatted"
+- `mypy app`: "Success: no issues found in 43 source files"
+- `pytest -q -p no:cacheprovider`: 1061 passed, 1 xfailed. That is the earlier 1055 plus the 6 new cases, and it matches the impl-log.
+
+### 🟡1 re-verification
+- **`app/registry/model.py:148-162`:** the `__pydantic_*__` prefix allowance is gone. In its place is the exact list of the 13 data dunders pydantic 2.14 sets on model classes. `import types` is present (line 4).
+- **`app/registry/model.py:175-180`:** `__dict__` and `__weakref__` are allowed only when they are a `types.GetSetDescriptorType`, i.e. Python's own slot.
+- **Probes `ownok.py` / `ownok2.py`:** every route that rendered in Attempt 2 is now refused at build time:
+  - `dict_property`, `dict_property_passthrough`: "overrides __dict__"
+  - `__pydantic_on_complete__` swapping the serializer, and `on_complete` hiding a `model_serializer`: "overrides __pydantic_on_complete__"
+  - `init_subclass_swaps_serializer` (the parent hook): "overrides __pydantic_init_subclass__"
+- **Tests:** `test_plain_python_overrides_refused[dict_property|on_complete|init_subclass]-[top|nested]` were added, and all 16 cases of that test pass.
+- **Mutants (I re-ran both):**
+  - Prefix rule restored: 4 failed.
+  - `GetSetDescriptor` check dropped: 2 failed.
+  - Both die, as the impl-log says.
+
+### Earlier probes (re-run: `bypass.py`, `reexpose`-style `redef.py`, `overrefuse.py`, `leak.py`, `rv7c-probe/probe.py`)
+- **Still refused or caught:** all the 🟢A/B/C refusals, plus the re-check catches (foreign object, nested None/foreign, setattr, attribute deleted).
+- **Still rendering, as before:**
+  - The accepted residuals: valid-shaped swap (Q60), `info.data` with no effect, and `redefine_no_exclude`. For that last one the output is unchanged: token count html 1 / text 1, not in the subject.
+  - Module-level post-hoc assignment to `__pydantic_serializer__` / `__pydantic_decorators__`. This is a 💭 residual and is already listed in the impl-log for the debt issue.
+- **No longer registers, by design:** the no-op `pydantic_init_subclass_noop`. This is accepted default-deny and recorded in the impl-log.
+- **`overrefuse.py` `nested_optional_none`:** it still errors with `AttributeError`, the same as at c093358. The probe makes `event` Optional, which `guest_context` does not support. It is not caused by this delta.
+- **R1 (`leak.py`):** both runs return 500 with `details: null`. The token appears in no header, no log line, and not in the exception's str, repr or args.
+
+### Over-refusal
+- `ALL_TYPES`: 11 registered out of 11.
+- A plain mixin still registers.
+- Goldens and templates are unchanged.
+
+### Scope / rules
+- The changed files are `app/registry/model.py`, `tests/test_registry.py`, `impl-log.md` and `review.md`. All are part of the requested follow-up.
+- The impl-log "Attempt 2" entry matches what I observed: the changes, the mutant counts, the side effects and the residuals.
+
+### 💭 Notes (non-blocking)
+- **Debt issue (`project:mail-service`, spaceM#96):** make sure it lists the residuals the impl-log names:
+  - post-hoc monkeypatching of `__pydantic_serializer__` / `__pydantic_decorators__`
+  - Q60 valid-shaped swap
+  - `redefine_no_exclude`
+  - parametrised generics are now refused
+- **High path:** `app/**` is High, so Ming's review or a D19 merge instruction is still required before merging PR #24.
