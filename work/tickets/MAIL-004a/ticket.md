@@ -1,0 +1,36 @@
+# MAIL-004a: Request body limits for /v1/preview, preview OpenAPI 503, Retry-After and the mail_type_unconfigured log
+
+| Field | Value |
+|---|---|
+| State | IN_PROGRESS |
+| Priority | P1 |
+| Size | S |
+| Areas | api, security |
+| Gate | plan-approval |
+| Depends on | MAIL-003c |
+| Needs Ming | — |
+| Attempts | 0 |
+| Created | 2026-12-06 |
+| Claimed by | claude@2026-12-06T01:46:20Z |
+| PR | — |
+
+## Goal
+Requests to mail-service cannot exhaust memory or hang a worker through their body, and an unconfigured mail type is visible to callers (OpenAPI, `Retry-After`) and operators (log line).
+
+## Scope reference
+MAIL-004 plan, Part A (`ticket/MAIL-004`: `work/tickets/MAIL-004/plan.md`; copied to this ticket's `plan.md`). spaceM#96 items 1–2. Approved by Ming 2026-12-06 (batch 2026-12-05-1 Q41–Q59 defaults).
+
+## Scope
+- `app/api/body.py`: bounded JSON reader ported from org-admin-api (`read_json_body`, `inline_schema`); `MAX_BODY_BYTES = 64 KiB`, `READ_TIMEOUT_S = 10` (Q56).
+- `app/core/errors.py`: 411 `length_required`, 413 `payload_too_large`, 415 `unsupported_media_type`; `RETRY_AFTER_SECONDS = 30` (Q48).
+- `/v1/preview` reads its body through the reader; OpenAPI lists 401, 403, 411, 413, 415, 422, 503.
+- Compose 503 "Mail type is not configured" carries `Retry-After: 30` and logs `mail_type_unconfigured type= app=` (D12).
+
+## Acceptance criteria
+- [ ] A1–A7 of the plan's "Part A — MAIL-004a" table.
+
+## Notes / answers from Ming
+- 2026-12-06 — Q41 split, Q48 30 s, Q56 constants, Q57 D12 (all defaults).
+
+## Handoff
+- 2026-12-06 — claude — Created from the MAIL-004 split (Q41). Plan Part A approved by Ming. IN_PROGRESS (batch 2026-12-05-1, ticket 6).

@@ -39,3 +39,6 @@ Machine identifiers that are not free text (calechip `org_code`, `event.id`, `gu
 
 ## D11 — Addendum to D2/D7: exception class fields (2026-12-05, Ming, batch 2026-12-05-1 Q32)
 `dispatcher_stopped` (worker died or was cancelled outside an orderly close) and `asyncio_error` (loop exception handler) carry `exc_type` (class name only). The app log formatter drops `exc_info`/`stack_info` and appends only ` exc_type=<class>` when a record carried an exception (Q28). Same rules as D7: never a message, traceback, address, data, subject or reply text.
+
+## D12 — Addendum to D2/D7: `mail_type_unconfigured` (2026-12-06, Ming, batch 2026-12-05-1 Q57)
+When compose refuses a type because its app has no usable origin (D3, 503 `service_unavailable` with `Retry-After: 30`), it logs one WARNING `mail_type_unconfigured type=<TYPE> app=<app>`. Both values come from the registry, never from the request. Same rules as D7: never an address, data, subject or exception message. Closes spaceM#96 item 1 with MAIL-004a.
