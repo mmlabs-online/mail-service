@@ -65,3 +65,11 @@ None.
 ### Scope self-check
 - Could the diff be smaller? No: `body.py` is the port, tests cover the plan's list.
 - Diff size: see `git diff --shortstat main...HEAD`; about 330 app+test lines as planned, plus this log.
+
+## Attempt 1 follow-up — 2026-12-06 (orchestrator, review fixes; both reviews PASS)
+- Appsec 🟡: `_declared_length` strips leading zeros and checks the digit count against the cap before `int()` (a >4300-digit value gave 500). Tests `test_leading_zeros_length_accepted` (5000 zeros + length → 200) and `test_huge_digit_length_413`.
+- Reviewer 🟡1: `test_latin1_digit_like_length_411` (raw `b"\xb2"`). Mutant "drop `isascii()`" now killed (500 vs 411).
+- Reviewer 🟡2: `_raw` wraps the app call in `asyncio.wait_for(..., timeout=5)`; hang mutants now fail in ~5 s.
+- Nit: `test_errors_echo_nothing` asserts the sentinel is absent from `caplog` at DEBUG.
+- Mutants checked by hand: drop `isascii` → killed; drop `lstrip("0")` → killed.
+- `make check`: 1000 passed, 1 xfailed.
