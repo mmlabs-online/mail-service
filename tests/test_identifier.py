@@ -2,6 +2,7 @@
 
 import logging
 import secrets
+import types
 from dataclasses import dataclass
 from typing import Annotated, Any
 
@@ -378,6 +379,8 @@ def _rewrite_guest(how: str) -> Any:
             return self.model_copy(update={"guest_token": _EVIL})
         if how == "none_required":
             object.__setattr__(self, "guest_token", None)
+        elif how == "upper":
+            object.__setattr__(self, "guest_token", self.guest_token.upper())
         elif how == "str_subclass":
             object.__setattr__(self, "guest_token", _Str(_GUEST))
         else:
@@ -391,6 +394,12 @@ def _rewrite_event(how: str) -> Any:
     def _after(self: Any) -> Any:
         if how == "copy_nested_event_id":
             return self.model_copy(update={"event": self.event.model_copy(update={"id": _EVIL})})
+        if how == "foreign_nested":
+            object.__setattr__(self, "event", types.SimpleNamespace(id=_EVENT["id"]))
+            return self
+        if how == "none_required_nested":
+            object.__setattr__(self, "event", None)
+            return self
         object.__setattr__(self.event, "id", _EVIL)
         return self
 
@@ -401,9 +410,12 @@ _CASES = {
     "copy_top": ("guest_token", _rewrite_guest),
     "setattr_top": ("guest_token", _rewrite_guest),
     "none_required": ("guest_token", _rewrite_guest),
+    "upper": ("guest_token", _rewrite_guest),
     "str_subclass": ("guest_token", _rewrite_guest),
     "copy_nested_event_id": ("event.id", _rewrite_event),
     "setattr_nested": ("event.id", _rewrite_event),
+    "none_required_nested": ("event.id", _rewrite_event),
+    "foreign_nested": ("event.id", _rewrite_event),
 }
 
 
@@ -500,9 +512,49 @@ def test_compose_recheck_optional_none_allowed() -> None:
     registry.recheck_identifiers("CALECHIP_EVENT_INVITED", model)
 
 
-async def test_recheck_never_leaks(caplog: pytest.LogCaptureFixture) -> None:
-    token = secrets.token_hex(32)
-    mail_type, data = _evil_type("copy_top")
+def test_recheck_refuses_foreign_object() -> None:
+    class Foreign:
+        guest_token = _GUEST
+        event = types.SimpleNamespace(id="e1")
+
+        def model_dump(self, **kwargs: Any) -> dict[str, Any]:
+            return {"guest_token": _GUEST}
+
+    def _after(self: Any) -> Any:
+        return Foreign()
+
+    calls: list[str] = []
+    data = type(
+        "ForeignGuest",
+        (CalechipInvitationGuestData,),
+        {"_foreign": model_validator(mode="after")(_after)},
+    )
+    mail_type = MailType(
+        name="CALECHIP_X",
+        app="calechip",
+        data=data,
+        template="calechip/invitation_guest",
+        layout="calechip",
+        subject="s",
+        context=lambda d, u: calls.append("ctx") or guest_context(d, u),
+    )
+    registry = build_registry([mail_type])
+    with pytest.raises(RegistryError, match=r"CALECHIP_X: data model changed after validation"):
+        compose(
+            registry,
+            caller_app="calechip",
+            type_name="CALECHIP_X",
+            data=_GUEST_DATA,
+            origins=ORIGINS,
+        )
+    assert calls == []
+
+
+@pytest.mark.parametrize("case", ["copy_top", "str_subclass", "upper"])
+async def test_recheck_never_leaks(caplog: pytest.LogCaptureFixture, case: str) -> None:
+    # str_subclass is rejected with the caller's real token as the offending value (_GUEST).
+    token = _GUEST if case == "str_subclass" else secrets.token_hex(32)
+    mail_type, data = _evil_type(case)
     registry = build_registry([mail_type])
     app = create_app(make_settings(mail_app_origins=ORIGINS), registry=registry)
     body = {"type": "CALECHIP_X", "data": {**data, "guest_token": token}}
@@ -511,9 +563,12 @@ async def test_recheck_never_leaks(caplog: pytest.LogCaptureFixture) -> None:
             r = await c.post("/v1/preview", headers={"X-Mail-App": "calechip"}, json=body)
     assert r.status_code == 500
     assert token not in r.text
+    assert token.upper() not in r.text
     assert "EVIL" not in r.text
     assert all(token not in f"{k}{v}" for k, v in r.headers.items())
+    assert all(token.upper() not in f"{k}{v}" for k, v in r.headers.items())
     assert any("unhandled_exception" in rec.getMessage() for rec in caplog.records)
     assert token not in caplog.text
+    assert token.upper() not in caplog.text
     assert "/guest/" not in caplog.text
     assert "EVIL" not in caplog.text

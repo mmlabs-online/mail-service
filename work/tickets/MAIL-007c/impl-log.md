@@ -62,3 +62,31 @@ None.
 ### Scope self-check
 - Could the diff be smaller? No. App code is about +110 / -25 lines in `model.py` plus 2 in `compose.py`; the rest is tests.
 - Diff size: app +~130 / -~25; tests +~440 / -~10.
+
+## Attempt 1 follow-up — 2026-12-06
+
+Review follow-ups after both reviews PASSED (appsec 🟢A, 🟢B, 🟢C; reviewer Nits 1 and 2).
+
+### What changed
+- `app/registry/model.py`
+  - 🟢A `_check_overrides` (called from `_check_hooks`, after the existing hook checks so their messages are unchanged): for every class in the MRO outside `MailData.__mro__`, any own attribute that `pydantic.BaseModel` also has is refused, unless it is in `_OWN_OK` or is a `__pydantic_*__` dunder. Message: `<TYPE>: data model <Class> overrides <name>`. `__getattribute__` and `__getattr__` are covered by the same `hasattr(BaseModel, key)` test (no separate clause needed; a mutant for it survived because it was dead code, so it was removed).
+  - 🟢B `recheck_identifiers` first refuses `type(model) is not <registered data class>` (`<TYPE>: data model changed after validation`). Identifier path steps now carry the exact nested class, and each nested value is checked with `type(value) is cls` (same `identifier field event.id changed after validation` message).
+  - 🟢C the `extra`/`hide_input_in_errors` check is replaced by `dict(model.model_config) == dict(MailData.model_config)`; message `<TYPE>: data model <where> must not change model_config`.
+- Tests: `tests/test_registry.py` (config cases, override cases top and nested), `tests/test_identifier.py` (`none_required_nested`, `foreign_nested`, `test_recheck_refuses_foreign_object`, `upper`, and a parametrised `test_recheck_never_leaks` over `copy_top`, `str_subclass` (rejected value is the caller's real token) and `upper` (token.upper())).
+- Adjusted expected message in `test_model_config_checked_top_level` / `_nested` to `must not change model_config` (the old `must keep extra='forbid'` text is gone by design).
+
+### Allowlist (`_OWN_OK`)
+Empirically, across the 11 registered types the own BaseModel-named attributes are only: `__abstractmethods__`, `__annotations__`, `__doc__`, `__hash__`, `__module__`, `__pydantic_*__`, `_abc_impl`, `model_config`. `_OWN_OK` also holds the appsec names (`model_fields`, `model_computed_fields`, `__qualname__`, `__class_vars__`, `__private_attributes__`, `__signature__`, `__parameters__`, `__orig_bases__`, `__firstlineno__`, `__static_attributes__`, `__dict__`, `__weakref__`) that pydantic/Python set on generic or newer-Python models. All 11 types still register.
+
+### Mutants (each applied alone, targeted tests)
+| Mutation | Result |
+|---|---|
+| `_check_overrides` call removed | killed (10 failed, `test_plain_python_overrides_refused[*]`) |
+| exact `type(model)` check removed | killed (`test_recheck_refuses_foreign_object`) |
+| nested exact-class check removed | killed (`test_compose_identifier_recheck_refuses[foreign_nested]`) |
+| `model_config` check removed | killed (8 failed) |
+| `model_config` check reduced to `extra` only | killed (3 failed: strip, coerce, not_frozen) |
+| X2: None intermediate treated as OK | killed (`none_required_nested`, also `none_required`) |
+
+### Checks
+`make check` (UV_FROZEN=1): ruff "All checks passed!", "105 files already formatted", mypy "Success: no issues found in 43 source files", pytest 1055 passed, 1 xfailed.
