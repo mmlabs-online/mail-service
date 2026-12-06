@@ -1,11 +1,13 @@
 """validate -> link check -> render: the pipeline enqueue (MAIL-004) and preview call."""
 
+import logging
 from collections.abc import Mapping, Sequence
 from typing import Any
 
 from pydantic import ValidationError
 
 from app.core.errors import (
+    RETRY_AFTER_SECONDS,
     InvalidDataError,
     LinkNotAllowedError,
     ServiceUnavailableError,
@@ -16,6 +18,8 @@ from app.mail.types import RenderedMail
 from app.registry.model import Registry
 from app.render.assets import inline_parts
 from app.render.links import app_url, check_links
+
+logger = logging.getLogger(__name__)
 
 
 def compose(
@@ -48,7 +52,12 @@ def compose(
         url = app_url(origins.get(mail_type.app, ()))
         if url is None:
             # Not a data error: calechip must retry, not drop the mail (D3 fail closed).
-            raise ServiceUnavailableError("Mail type is not configured")
+            # Registry values only, never the request's `type_name` (D12, log-injection guard).
+            logger.warning("mail_type_unconfigured type=%s app=%s", mail_type.name, mail_type.app)
+            raise ServiceUnavailableError(
+                "Mail type is not configured",
+                headers={"Retry-After": str(RETRY_AFTER_SECONDS)},
+            )
         extra = {"_computed": mail_type.context(model, url)}
     subject, html, text = registry.renderer.render(
         mail_type, registry.subject_template(type_name), model, extra
