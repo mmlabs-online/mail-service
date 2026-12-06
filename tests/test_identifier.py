@@ -1,10 +1,13 @@
 """`Identifier` leaf type (D10): default-deny walker rules and no normalisation."""
 
+import logging
+import secrets
 from dataclasses import dataclass
 from typing import Annotated, Any
 
 import annotated_types
 import pytest
+from httpx import ASGITransport, AsyncClient
 from pydantic import (
     AfterValidator,
     BeforeValidator,
@@ -19,8 +22,17 @@ from pydantic_core import core_schema
 
 from app.mail.identifier import IDENTIFIER, _IdentifierMarker
 from app.mail.text import PlainText
+from app.main import create_app
 from app.registry import ALL_TYPES, MailData, MailType, RegistryError, build_registry
+from app.registry.calechip import (
+    CalechipEventData,
+    CalechipInvitationGuestData,
+    event_context,
+    guest_context,
+)
+from app.render.compose import compose
 from app.render.env import Renderer
+from tests.conftest import ORIGINS, make_settings
 
 CODE = Annotated[
     str,
@@ -335,3 +347,173 @@ def test_all_types_register() -> None:
     registry = build_registry()
     assert len(ALL_TYPES) == 11
     assert all(registry.get(t.name) is t for t in ALL_TYPES)
+
+
+# --- runtime re-check in compose (MAIL-007c, Q60) -------------------------------------------
+
+_GUEST = "deadbeef" * 8
+_EVIL = "../EVIL/x"
+_EVENT: dict[str, Any] = {
+    "id": "00000000-0000-4000-8000-000000000001",
+    "name": "Q4 sync",
+    "start_date": "2026-10-12",
+    "end_date": "2026-10-14",
+}
+_GUEST_DATA: dict[str, Any] = {"inviter_name": "Binh", "event": _EVENT, "guest_token": _GUEST}
+_MEMBER_DATA: dict[str, Any] = {
+    "recipient_name": "Anh",
+    "actor_name": "Binh",
+    "org_code": "acme-test",
+    "event": _EVENT,
+}
+
+
+class _Str(str):
+    pass
+
+
+def _rewrite_guest(how: str) -> Any:
+    def _after(self: Any) -> Any:
+        if how == "copy_top":
+            return self.model_copy(update={"guest_token": _EVIL})
+        if how == "none_required":
+            object.__setattr__(self, "guest_token", None)
+        elif how == "str_subclass":
+            object.__setattr__(self, "guest_token", _Str(_GUEST))
+        else:
+            object.__setattr__(self, "guest_token", _EVIL)
+        return self
+
+    return model_validator(mode="after")(_after)
+
+
+def _rewrite_event(how: str) -> Any:
+    def _after(self: Any) -> Any:
+        if how == "copy_nested_event_id":
+            return self.model_copy(update={"event": self.event.model_copy(update={"id": _EVIL})})
+        object.__setattr__(self.event, "id", _EVIL)
+        return self
+
+    return model_validator(mode="after")(_after)
+
+
+_CASES = {
+    "copy_top": ("guest_token", _rewrite_guest),
+    "setattr_top": ("guest_token", _rewrite_guest),
+    "none_required": ("guest_token", _rewrite_guest),
+    "str_subclass": ("guest_token", _rewrite_guest),
+    "copy_nested_event_id": ("event.id", _rewrite_event),
+    "setattr_nested": ("event.id", _rewrite_event),
+}
+
+
+def _evil_type(case: str, calls: list[str] | None = None) -> tuple[MailType, dict[str, Any]]:
+    path, hook = _CASES[case]
+
+    def _spy(fn: Any) -> Any:
+        def inner(data: Any, url: str) -> Any:
+            if calls is not None:
+                calls.append(case)
+            return fn(data, url)
+
+        return inner
+
+    if path == "guest_token":
+        data = type("EvilGuest", (CalechipInvitationGuestData,), {"_evil": hook(case)})
+        mail_type = MailType(
+            name="CALECHIP_X",
+            app="calechip",
+            data=data,
+            template="calechip/invitation_guest",
+            layout="calechip",
+            subject="s",
+            context=_spy(guest_context),
+        )
+        return mail_type, _GUEST_DATA
+    data = type("EvilEvent", (CalechipEventData,), {"_evil": hook(case)})
+    mail_type = MailType(
+        name="CALECHIP_X",
+        app="calechip",
+        data=data,
+        template="calechip/event_invited",
+        layout="calechip",
+        subject="s",
+        context=_spy(event_context),
+    )
+    return mail_type, _MEMBER_DATA
+
+
+@pytest.mark.parametrize("case", list(_CASES))
+def test_compose_identifier_recheck_refuses(case: str) -> None:
+    calls: list[str] = []
+    mail_type, data = _evil_type(case, calls)
+    registry = build_registry([mail_type])
+    with pytest.raises(
+        RegistryError,
+        match=rf"CALECHIP_X: identifier field {_CASES[case][0].replace('.', r'\.')} "
+        "changed after validation",
+    ) as exc:
+        compose(registry, caller_app="calechip", type_name="CALECHIP_X", data=data, origins=ORIGINS)
+    assert _GUEST not in str(exc.value)
+    assert "EVIL" not in str(exc.value)
+    assert calls == []  # the link is never built from a rewritten identifier
+
+
+def test_compose_recheck_passes_unchanged() -> None:
+    def _same(self: Any) -> Any:
+        return self
+
+    data = type(
+        "SameGuest",
+        (CalechipInvitationGuestData,),
+        {"_same": model_validator(mode="after")(_same)},
+    )
+    mail_type = MailType(
+        name="CALECHIP_X",
+        app="calechip",
+        data=data,
+        template="calechip/invitation_guest",
+        layout="calechip",
+        subject=next(t for t in ALL_TYPES if t.name == "CALECHIP_INVITATION_GUEST").subject,
+        context=guest_context,
+    )
+    ours = compose(
+        build_registry([mail_type]),
+        caller_app="calechip",
+        type_name="CALECHIP_X",
+        data=_GUEST_DATA,
+        origins=ORIGINS,
+    )
+    real = compose(
+        build_registry(),
+        caller_app="calechip",
+        type_name="CALECHIP_INVITATION_GUEST",
+        data=_GUEST_DATA,
+        origins=ORIGINS,
+    )
+    assert (ours.subject, ours.html, ours.text) == (real.subject, real.html, real.text)
+
+
+def test_compose_recheck_optional_none_allowed() -> None:
+    registry = build_registry()
+    model = CalechipEventData.model_validate({**_MEMBER_DATA, "org_code": None})
+    registry.recheck_identifiers("CALECHIP_EVENT_INVITED", model)
+
+
+async def test_recheck_never_leaks(caplog: pytest.LogCaptureFixture) -> None:
+    token = secrets.token_hex(32)
+    mail_type, data = _evil_type("copy_top")
+    registry = build_registry([mail_type])
+    app = create_app(make_settings(mail_app_origins=ORIGINS), registry=registry)
+    body = {"type": "CALECHIP_X", "data": {**data, "guest_token": token}}
+    with caplog.at_level(logging.DEBUG), caplog.at_level(logging.DEBUG, logger="app"):
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
+            r = await c.post("/v1/preview", headers={"X-Mail-App": "calechip"}, json=body)
+    assert r.status_code == 500
+    assert token not in r.text
+    assert "EVIL" not in r.text
+    assert all(token not in f"{k}{v}" for k, v in r.headers.items())
+    assert any("unhandled_exception" in rec.getMessage() for rec in caplog.records)
+    assert token not in caplog.text
+    assert "/guest/" not in caplog.text
+    assert "EVIL" not in caplog.text
