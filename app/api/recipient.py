@@ -22,6 +22,8 @@ def _acceptable(value: str) -> bool:
     labels = domain.split(".")
     if len(labels) < 2 or not all(_LABEL.fullmatch(label) for label in labels):
         return False
+    if labels[-1].isdigit():  # no real TLD is all digits: refuses a bare dotted IPv4 too
+        return False
     try:
         return parse_single_recipient(value) == value
     except ValueError:

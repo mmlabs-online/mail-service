@@ -13,7 +13,7 @@ import app.modules.messages.router as messages_router
 from app.api.body import MAX_BODY_BYTES
 from app.delivery.dispatcher import Dispatcher
 from app.delivery.mail import OutboundMail
-from app.registry import Registry
+from app.registry import Registry, build_registry
 from tests.conftest import ORIGINS, make_settings, running_app
 from tests.test_body import _body, _hdr, _raw
 from tests.test_caller import UNAUTHORIZED, settings_for
@@ -569,3 +569,28 @@ async def test_messages_openapi(env: Any) -> None:
     assert keys[0]["in"] == "header"
     assert keys[0]["required"] is True
     assert "x-mail-app" not in json.dumps(spec).lower()
+
+
+async def test_guest_token_counts_in_fingerprint() -> None:
+    """Q46: the guest token is `exclude=True` in its model, yet a new token is a new body."""
+    from tests.test_calechip_invitations import GUEST_DATA, GUEST_TYPE
+
+    registry = build_registry()
+    settings = make_settings(mail_app_origins=ORIGINS)
+    async with (
+        running_app(settings, transport=Recorder(), registry=registry) as app,
+        AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c,
+    ):
+        first = await _post(c, _guest(GUEST_TYPE, GUEST_DATA), key="g-1", app_key=CALECHIP)
+        assert first.status_code == 202
+        other = {**GUEST_DATA, "guest_token": "0123abcd" * 8}
+        conflict = await _post(c, _guest(GUEST_TYPE, other), key="g-1", app_key=CALECHIP)
+        assert conflict.status_code == 409
+        assert "0123abcd" not in conflict.text
+        replay = await _post(c, _guest(GUEST_TYPE, GUEST_DATA), key="g-1", app_key=CALECHIP)
+        assert replay.status_code == 200
+        assert replay.json() == first.json()
+
+
+def _guest(type_name: str, data: dict[str, Any]) -> dict[str, Any]:
+    return {"type": type_name, "to": TO, "data": data}

@@ -176,11 +176,11 @@ Content-Type: application/json
 |---|---|
 | `202` `{ "id": "msg_…", "status": "queued" }` | accepted |
 | `200` same body | replay: same key, same body (within 24 h, same process); returns the original `{id, status}` |
-| `409 idempotency_conflict` | same key, different body (permanent: read `GET /v1/messages/{id}` for the outcome) |
+| `409 idempotency_conflict` | same key, different body (permanent: the first request with this key was accepted; do not retry with this key — use the id from the original `202`) |
 | `411` / `413` / `415` | no `Content-Length` (chunked upload), body over 64 KiB, content type not `application/json` |
 | `401 unauthorized` | missing, unknown or revoked key |
 | `403 type_not_allowed` | type belongs to another app |
-| `422 unknown_type` / `invalid_data` / `link_not_allowed` | validation |
+| `422 validation_error` / `unprocessable` / `unknown_type` / `invalid_data` / `link_not_allowed` | validation (`validation_error`: missing or bad `Idempotency-Key`, `to` not one address, unknown fields; `invalid_data` reasons include `invalid_json_value` for NaN/Infinity and `message_too_large`) |
 | `429 rate_limited` + `Retry-After` | per-IP or per-app abuse limit |
 | `503 sending_paused` + `Retry-After`, `details.reason` = `quota` \| `auth` | Gmail refused for quota or login (M7) |
 | `503 queue_full` | in-memory queue full (default 1000); `Retry-After: 30` |
@@ -188,7 +188,7 @@ Content-Type: application/json
 
 `202` means queued, not delivered. A restart loses queued mail (M8).
 
-A failed request (any 4xx or 503) does not consume the key: the same key with a corrected body is
+A failed request (any error response) does not consume the key: the same key with a corrected body is
 accepted. Keys are per app (the same key from two apps is two requests). `Idempotency-Key` is 1-128
 printable ASCII characters (`0x21`-`0x7e`). A replay returns `200` with the original body.
 
@@ -269,7 +269,8 @@ curl -sS https://mail.mmlabs.online/v1/messages \
 ```
 
 Send `Content-Length` and `Content-Type: application/json` (no chunked upload). A `409` is
-permanent: do not retry it, read `GET /v1/messages/{id}` for the outcome. `503` with `Retry-After`
+permanent: the first request with that key was accepted; do not retry it (use the id from the
+original `202` with `GET /v1/messages/{id}`). `503` with `Retry-After`
 means retry later with the same key.
 
 ### Python (org-admin-api: a new `EmailSender` implementation)

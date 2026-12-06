@@ -20,6 +20,8 @@ def test_valid(value: str) -> None:
         "a@bücher.ch",
         "ä@x.com",
         "a@[1.2.3.4]",
+        "a@1.2.3.4",
+        "a@x.123",
         "a@localhost",
         "a@x..com",
         "a@-x.com",
