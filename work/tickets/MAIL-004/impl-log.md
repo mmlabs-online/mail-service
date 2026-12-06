@@ -59,8 +59,10 @@ Run by hand on the working tree and reverted (`git status` clean afterwards). Al
 - M9 (plain sha256): `test_hmac_not_plain_sha256`. M10 (`ensure_ascii=False`): `test_canonical_json_ascii_and_vietnamese`.
 - M11 (GET without app check): `test_other_app_404_identical`.
 - M12 (422 for a malformed id): `test_404_bodies_identical`.
-- M13 (GET returns `asdict(record)` incl. `app`): **survives**: `response_model=MessageStatus` filters the extra key, so the
-  mutant is equivalent at the HTTP level. The explicit field-by-field build stays as defence in depth.
+- M13 (GET returns `asdict(record)` incl. `app`): killed by `test_get_own_200_exact_keys` (500: `MessageStatus` is
+  `extra="forbid"`, so response validation fails closed). Corrected after review; the first entry wrongly said it survives.
+- Equivalent mutants (reviewer): M14a (drop `isascii`: stdlib `NonASCIILocalPartDefect` and the LDH regex already
+  refuse); M19 (`OutboundMail(type=body.type, ...)`: the registry lookup is exact, so `rendered.type == body.type`).
 - M16 (max 129; allow space): `test_bad_key_422[129]`, `[space]`.
 - M17 (QueueFull before DispatcherClosed): `test_dispatcher_closed_503`.
 - M18 (`Retry-After` removed from `QueueFullError`): `test_queue_full_503_retry_after`.
@@ -87,3 +89,13 @@ None.
 - Could the diff be smaller? Not materially: the router, store and recipient validator are the plan's minimum; most lines
   are tests.
 - Diff size: see `git diff --shortstat origin/main...HEAD -- app tests docs`.
+
+## Attempt 1 follow-up — 2026-12-06 (orchestrator; reviewer PASS, appsec PASS)
+- Reviewer 🟡1: M13 entry corrected above; M14a and M19 listed as equivalent.
+- Reviewer 🟡2: spec §6.1 422 row lists `validation_error` / `unprocessable` and the `invalid_json_value` / `message_too_large` reasons.
+- Appsec 🟢1: all-numeric TLD refused (`a@1.2.3.4`, `a@x.123`); mutant "drop the check" killed by `test_invalid[2]`.
+- Appsec 🟢2 (option b, no API change): 409 text in §6.1 and §9 says the first request was accepted and to use the original 202's id. Returning the id in the 409 body would be an API change outside the approved plan; noted as a follow-up for Ming.
+- Appsec 🟢3 / reviewer nit 5: `test_guest_token_counts_in_fingerprint` (real registry, same key, new `guest_token` → 409, original → 200).
+- Reviewer nit 3: "any error response" does not consume the key.
+- Not taken: nit 1 (NaN check before compose gives 422 over 403; harmless), nit 4 (move shared fixtures to `conftest.py`).
+- `make check`: 1105 passed, 1 xfailed.

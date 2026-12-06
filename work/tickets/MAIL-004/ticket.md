@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| State | REVIEW |
+| State | DONE |
 | Priority | P1 |
 | Size | M |
 | Areas | api, security |
@@ -12,7 +12,7 @@
 | Attempts | 0 |
 | Created | 2026-12-04 |
 | Claimed by | claude@2026-12-05T11:11:48Z |
-| PR | — |
+| PR | https://github.com/mmlabs-online/mail-service/pull/23 |
 
 ## Goal
 Expose the public send API: validate, render, queue and report status, with required idempotency keys so caller retries never duplicate mail.
@@ -61,3 +61,4 @@ docs/spec-v1.md §6.1, §6.2, §7.2; decisions M8, M11, M13 (one recipient).
 - 2026-12-06 — claude — Plan approved by Ming (Q41–Q59 defaults). Split (Q41): Part A → MAIL-004a (first PR), this ticket keeps Part B and waits for MAIL-004a to merge. D12 recorded; M-10 added; debt spaceM#100 (StatusStore cap), #101 (per-app fairness); spaceM#94 commented (Q50).
 - 2026-12-06 — claude — MAIL-004a merged (#22). IMPLEMENT Part B.
 - 2026-12-06 — claude — IMPLEMENT Part B done (6 commits, `make check` 1102 passed, 1 xfailed); impl-log Attempt 1. REVIEW.
+- 2026-12-06 — claude — Reviewer Attempt 1 PASS (2 doc 🟡), appsec Attempt 1 PASS (3 🟢). Fixed in one commit (1105 passed). DONE; PR ready for Ming. Follow-ups: 409 could return the original id (API change, Ming's call); uvicorn access log prints query strings (deployment repo, R8).
