@@ -1,4 +1,4 @@
-Status: READY
+Status: APPROVED (2026-12-06, Ming: Q41–Q59 defaults)
 
 # Plan — MAIL-004: POST /v1/messages and GET /v1/messages/{id} with in-memory idempotency
 
