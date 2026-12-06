@@ -185,14 +185,20 @@ def test_identifier_with_transforming_metadata_refused(
         _register(_model(annotation), test_renderer)
 
 
-@pytest.mark.parametrize("fields", [("v",), ("*",)], ids=["after", "star"])
-def test_identifier_field_validator_refused(test_renderer: Renderer, fields: tuple[str]) -> None:
+@pytest.mark.parametrize(
+    ("fields", "mode"),
+    [(("v",), "after"), (("*",), "after"), (("v",), "before")],
+    ids=["after", "star", "before"],
+)
+def test_identifier_field_validator_refused(
+    test_renderer: Renderer, fields: tuple[str], mode: Any
+) -> None:
     def _rewrite(cls: object, value: str) -> str:
         return value + "/../x"
 
     namespace = {
         "__annotations__": {"v": CODE},
-        "_rewrite": field_validator(*fields, mode="after")(_rewrite),
+        "_rewrite": field_validator(*fields, mode=mode)(_rewrite),
     }
     model = type("M", (MailData,), namespace)
     with pytest.raises(RegistryError, match="field validator"):
