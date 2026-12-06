@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| State | DONE |
+| State | MERGED |
 | Priority | P1 |
 | Size | M |
 | Areas | api, security |
@@ -53,6 +53,8 @@ docs/spec-v1.md §6.1, §6.2, §7.2; decisions M8, M11, M13 (one recipient).
 - Manual: curl example from spec §9 against Mailpit
 
 ## Notes / answers from Ming
+- Merge approved (2026-12-06, Ming)
+- 2026-12-06 — 409 returning the original id: later ticket (default) → MAIL-013.
 —
 
 ## Handoff
@@ -62,3 +64,4 @@ docs/spec-v1.md §6.1, §6.2, §7.2; decisions M8, M11, M13 (one recipient).
 - 2026-12-06 — claude — MAIL-004a merged (#22). IMPLEMENT Part B.
 - 2026-12-06 — claude — IMPLEMENT Part B done (6 commits, `make check` 1102 passed, 1 xfailed); impl-log Attempt 1. REVIEW.
 - 2026-12-06 — claude — Reviewer Attempt 1 PASS (2 doc 🟡), appsec Attempt 1 PASS (3 🟢). Fixed in one commit (1105 passed). DONE; PR ready for Ming. Follow-ups: 409 could return the original id (API change, Ming's call); uvicorn access log prints query strings (deployment repo, R8).
+- 2026-12-06 — claude — PR #23 squash-merged by claude on Ming's instruction (D19: DONE, reviewer PASS, no 🔴, CI green, not draft, clean) as 90f5a39.
