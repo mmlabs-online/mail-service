@@ -158,3 +158,126 @@ None. No security-review file exists for this attempt.
 - Mutation runner: `/tmp/claude-0/s/800010598047/scratchpad/rv7c-mut/run.py`
 - Probe script: `/tmp/claude-0/s/800010598047/scratchpad/rv7c-probe/probe.py`
 - Check log: `/tmp/claude-0/s/800010598047/scratchpad/rv7c-make.log`
+
+
+
+
+## Attempt 2 — 2026-12-06 (delta)
+
+Verdict: REWORK
+
+Reviewed as `reviewer` and `appsec-engineer`. Scope: `git diff 814718f..origin/ticket/MAIL-007c` (c093358 only). Probes ran in a throwaway copy, `/tmp/claude-0/s/800010598047/scratchpad/rv7c-a2/` (from `git archive`, venv symlinked). I did not edit, commit or push anything in the worktree.
+
+The follow-up closes 🟢B and 🟢C completely. It closes 🟢A for every probe I had before. However, the new allowlist leaves two easy class-body routes that put the excluded `guest_token` back into the template context, which is the exact path 🟢A was meant to close. The fix is about 10 lines and I tested it, so I am asking for one more round rather than passing it.
+
+### Checks (run myself in the throwaway copy)
+- `ruff check .`: "All checks passed!"
+- `ruff format --check .`: "105 files already formatted"
+- `mypy app`: "Success: no issues found in 43 source files"
+- `pytest -q -p no:cacheprovider`: 1055 passed, 1 xfailed
+
+This matches the impl-log.
+
+### (1) Earlier 🟢A/B/C probes: all closed
+Re-ran `probes7c2/bypass.py`, `reexpose.py`, `leak.py`, `overrefuse.py` and `rv7c-probe/probe.py`:
+- **🟢A:**
+  - These are now refused at build with `overrides <key>`: `getattribute_caller_aware`, `getattribute_stateful`, `mixin_plain_getattribute`, `class_core_schema_{wrap_evil,wrap_validshape,serializer_reexpose}`, `model_dump_override_reexpose`, `model_validate_override_{evil,validshape}`.
+  - `redefine_no_exclude` still renders, but the output is unchanged (token count html 1 / text 1, not in the subject). `guest_token` lands in `model_dump()`, but no template reads it. Only the CoreSer-style key swap re-exposed the token, and that is now refused. 💭 only.
+- **🟢B:**
+  - `after_returns_foreign_object` is now caught: "data model changed after validation".
+  - The nested foreign/None cases are caught: `foreign_nested`, `none_required_nested` and P5.
+- **🟢C:** all 10 `config_*` / `normalise_*` probes are refused with "must not change model_config".
+- **R1 leak (`leak.py`):** a real app `/preview` returns `500 internal_error, details null`. The token is not in headers, logs, or the exception str/repr/args.
+
+### (2) Can `_OWN_OK` itself be abused? Yes, two ways
+Probe scripts: `/tmp/claude-0/s/800010598047/scratchpad/rv7c-a2-probes/ownok.py` and `ownok2.py`.
+
+| Override on a subclass | Result at c093358 |
+|---|---|
+| `__dict__ = property(get, set)` in the class body. The setter passes through to `BaseModel.__dict__['__dict__']`; the getter returns a copy with `inviter_name = guest_token`. | **RENDERED**: token html 4 / text 3 / in the subject. Attribute reads (re-check, `guest_context`) use the real instance dict, but pydantic-core's serializer reads `__dict__` through the property. |
+| `@classmethod __pydantic_on_complete__(cls)` in the class body, replacing `cls.__pydantic_serializer__` (or clearing `cls.__pydantic_decorators__` to hide a `model_serializer`) | **RENDERED**: token html 4 / text 3 / in the subject. The hook runs after pydantic finishes building the class, and the `__pydantic_*__` prefix rule allows it. |
+| `__pydantic_init_subclass__` on a parent class doing the same to the registered subclass | **RENDERED**: same counts. Same prefix-rule gap. |
+| `model_fields` / `model_computed_fields` in the body | Pydantic refuses to create the class (non-annotated attribute). |
+| `__private_attributes__ = {}` hiding a `PrivateAttr` | Still refused, because `__pydantic_post_init__` is still set. |
+| `__class_vars__`, `__signature__`, `__parameters__`, `__orig_bases__`, `__abstractmethods__`, `__weakref__` in the body | No effect on output. |
+| `__pydantic_validator__` replaced after the class is built | An invalid value is caught by the exact-type re-check. A valid-shaped swap is the known Q60 residual. |
+| `__pydantic_serializer__` / `__pydantic_decorators__` assigned at module level after the class is built | Renders (html 4 / text 3). This is post-hoc monkeypatching of the class: a namespace check cannot tell it apart from pydantic's own assignment. 💭 residual. |
+
+### (3) Over-refusal
+- `build_registry()` registers all 11 `ALL_TYPES`.
+- Golden and template files are unchanged in the diff, and the golden tests pass.
+- A plain mixin (`class M: pass`) still registers.
+- New since attempt 1: a parametrised generic `Gen[...]` is refused (`overrides __class_getitem__`). No registered type uses generics, so this is acceptable under default-deny. 💭.
+
+### (5) Changed messages in `test_model_config_checked_*`: justified
+- The inputs (`_AllowExtra`, `_ShowInput`) and the location (`<root>` / `event`) are the same.
+- Only the text changed, because the old `extra`/`hide_input` check was replaced by the stricter whole-config equality.
+- `test_model_config_must_equal_mail_data` adds the strip / coerce / not_frozen / extra_allow cases.
+
+### (6) Mutants: spot-checked 3, all die
+- Nested exact-class check removed: 1 failed (`foreign_nested`).
+- `model_config` check reduced to `extra` only: 5 failed. The impl-log says 3; the extra 2 are the `_ShowInput` cases. Still killed.
+- X2 (a None intermediate counts as OK): 2 failed (`none_required`, `none_required_nested`).
+
+## Findings
+
+### 🟡 1 The `_OWN_OK` allowlist re-opens the 🟢A re-expose path (`__dict__` property; `__pydantic_on_complete__` / `__pydantic_init_subclass__` hooks)
+- **Where:** `app/registry/model.py:148-155` (`_OWN_OK` holds `"__dict__", "__weakref__"`) and `:168` (the blanket `key.startswith("__pydantic_") and key.endswith("__")` allowance).
+- **Expected:** a class-body override that changes what `model_dump` (and so the template context) sees is refused, as the docstring at `:159-163` claims.
+- **Actual:** the three probes in the table above render the token in the HTML body, the text body and the subject.
+- **Exact fix (tested):**
+  - Replace the prefix rule with the exact data dunders pydantic sets. Empirically these are the only own `__pydantic_*` keys across all 11 types and their nested models on pydantic 2.14.4.
+  - Allow `__dict__` / `__weakref__` only when they are Python's own slot descriptors.
+
+  ```python
+  import types  # top of file
+
+  _OWN_OK = frozenset(
+      {
+          "model_config", "model_fields", "model_computed_fields", "__hash__", "__module__",
+          "__qualname__", "__doc__", "__annotations__", "__class_vars__", "__private_attributes__",
+          "__signature__", "__abstractmethods__", "_abc_impl", "__parameters__", "__orig_bases__",
+          "__firstlineno__", "__static_attributes__",
+          # Data pydantic itself sets on every model class; its hooks (`__pydantic_on_complete__`,
+          # `__pydantic_init_subclass__`) are deliberately not here.
+          "__pydantic_complete__", "__pydantic_computed_fields__", "__pydantic_core_schema__",
+          "__pydantic_custom_init__", "__pydantic_decorators__", "__pydantic_extra_info__",
+          "__pydantic_fields__", "__pydantic_generic_metadata__", "__pydantic_parent_namespace__",
+          "__pydantic_post_init__", "__pydantic_serializer__", "__pydantic_setattr_handlers__",
+          "__pydantic_validator__",
+      }
+  )  # fmt: skip
+  ...
+          for key in vars(cls):
+              if key in _OWN_OK:
+                  continue
+              if key in ("__dict__", "__weakref__") and isinstance(
+                  vars(cls)[key], types.GetSetDescriptorType
+              ):
+                  continue  # Python's own slot on a plain mixin, not a property
+              if hasattr(BaseModel, key):
+                  raise RegistryError(f"{name}: data model {model.__name__} overrides {key}")
+  ```
+- **Result with the fix applied in my copy:**
+  - Checks: ruff clean, mypy clean, pytest 1055 passed / 1 xfailed.
+  - All 11 types register, and a plain mixin still registers.
+  - The three probes are refused (`overrides __dict__`, `overrides __pydantic_on_complete__`, `overrides __pydantic_init_subclass__`).
+  - Every earlier bypass result is unchanged.
+  - The only new refusal is a no-op `__pydantic_init_subclass__` (probe `pydantic_init_subclass_noop`), which is acceptable under default-deny.
+  - On a pydantic upgrade that adds a new data dunder, registration fails loudly at startup and in the tests. That is the safe direction.
+- **Tests:** add three cases to `test_plain_python_overrides_refused` (`tests/test_registry.py`), each `top` and `nested`:
+  - a `__dict__` property: `(_DictProp, "__dict__")`
+  - a `__pydantic_on_complete__` classmethod: `(_OnComplete, "__pydantic_on_complete__")`
+  - a subclass of a parent that defines `__pydantic_init_subclass__`: `(_InitSubChild, "__pydantic_init_subclass__")`
+
+  Bodies can be no-ops, like the existing `_CoreSchema`. Update the `_OWN_OK` paragraph in the impl-log to say the `__pydantic_*__` allowance is now an exact list.
+
+### 💭 Notes (non-blocking)
+- **Post-hoc class mutation.** A module-level assignment to `__pydantic_serializer__` or `__pydantic_decorators__` after the class statement re-exposes the token. This is equivalent to monkeypatching `compose`, and no namespace check can see it. Add it, with the Q60 valid-shape swap, to the existing debt issue (`project:mail-service`, linked from spaceM#96).
+- **`redefine_no_exclude`.** It puts `guest_token` into `model_dump()`, but no service-owned template references it, so the output is unchanged. Covered by template ownership (R4). Note it in the same debt issue.
+- **Generics.** Parametrised generic data models are now refused (`__class_getitem__`). Harmless. Mention it in the impl-log so nobody is surprised.
+
+### Scope / rules
+- The changed files are `app/registry/model.py`, the two test files and `impl-log.md`. All are in the plan or are the follow-up the reviews asked for.
+- No R1 regression: the re-check messages hold the type name and field path only.
+- `model.py` is a High path. Ming's PR review / D19 rule still applies.

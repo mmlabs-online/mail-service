@@ -90,3 +90,11 @@ Empirically, across the 11 registered types the own BaseModel-named attributes a
 
 ### Checks
 `make check` (UV_FROZEN=1): ruff "All checks passed!", "105 files already formatted", mypy "Success: no issues found in 43 source files", pytest 1055 passed, 1 xfailed.
+
+## Attempt 2 — 2026-12-06 (orchestrator; delta review REWORK 🟡1)
+- `_OWN_OK`: the `__pydantic_*__` prefix allowance is replaced by the exact list of data dunders pydantic 2.14 sets on model classes; its class hooks (`__pydantic_on_complete__`, `__pydantic_init_subclass__`) are refused. `__dict__` / `__weakref__` are allowed only as `types.GetSetDescriptorType` (Python's own slots on a plain mixin).
+- Tests: `test_plain_python_overrides_refused[dict_property|on_complete|init_subclass-top|nested]`.
+- Mutants: prefix rule restored → 4 failed; slot-descriptor check loosened → 2 failed.
+- Side effects (accepted, default-deny): parametrised generic data models are refused (`__class_getitem__`); a no-op `__pydantic_init_subclass__` is refused; a pydantic upgrade that adds a new data dunder fails registration loudly at startup and in tests.
+- Residuals for the debt issue: post-hoc module-level assignment to `__pydantic_serializer__` / `__pydantic_decorators__` after the class statement (monkeypatching; no namespace check can see it); valid-shaped identifier swap (Q60); `redefine_no_exclude` (no service template reads the token; R4).
+- `make check`: 1061 passed, 1 xfailed.
