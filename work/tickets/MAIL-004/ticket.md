@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| State | IN_PROGRESS |
+| State | DONE |
 | Priority | P1 |
 | Size | M |
 | Areas | api, security |
@@ -12,7 +12,7 @@
 | Attempts | 0 |
 | Created | 2026-12-04 |
 | Claimed by | claude@2026-12-05T11:11:48Z |
-| PR | — |
+| PR | https://github.com/mmlabs-online/mail-service/pull/23 |
 
 ## Goal
 Expose the public send API: validate, render, queue and report status, with required idempotency keys so caller retries never duplicate mail.
@@ -34,12 +34,12 @@ docs/spec-v1.md §6.1, §6.2, §7.2; decisions M8, M11, M13 (one recipient).
 - Pause / `503 sending_paused` (MAIL-005)
 
 ## Acceptance criteria
-- [ ] A valid request returns 202 and the message reaches the transport once
-- [ ] Replaying the same key and body returns 200 with the same id and does not queue a second mail
-- [ ] Same key with a different body returns 409
-- [ ] Missing `Idempotency-Key` returns 422; an address list in `to` returns 422
-- [ ] A type owned by another app returns 403 `type_not_allowed`
-- [ ] `GET /v1/messages/{id}` of another app's message returns 404; the body never contains the recipient
+- [x] A valid request returns 202 and the message reaches the transport once
+- [x] Replaying the same key and body returns 200 with the same id and does not queue a second mail
+- [x] Same key with a different body returns 409
+- [x] Missing `Idempotency-Key` returns 422; an address list in `to` returns 422
+- [x] A type owned by another app returns 403 `type_not_allowed`
+- [x] `GET /v1/messages/{id}` of another app's message returns 404; the body never contains the recipient
 
 ## Technical notes
 - Files: `app/api/v1/messages.py`, `app/core/idempotency.py`
@@ -60,3 +60,5 @@ docs/spec-v1.md §6.1, §6.2, §7.2; decisions M8, M11, M13 (one recipient).
 - 2026-12-05 — claude — PLANNING (batch 2026-12-05-1, ticket 6); claimed.
 - 2026-12-06 — claude — Plan approved by Ming (Q41–Q59 defaults). Split (Q41): Part A → MAIL-004a (first PR), this ticket keeps Part B and waits for MAIL-004a to merge. D12 recorded; M-10 added; debt spaceM#100 (StatusStore cap), #101 (per-app fairness); spaceM#94 commented (Q50).
 - 2026-12-06 — claude — MAIL-004a merged (#22). IMPLEMENT Part B.
+- 2026-12-06 — claude — IMPLEMENT Part B done (6 commits, `make check` 1102 passed, 1 xfailed); impl-log Attempt 1. REVIEW.
+- 2026-12-06 — claude — Reviewer Attempt 1 PASS (2 doc 🟡), appsec Attempt 1 PASS (3 🟢). Fixed in one commit (1105 passed). DONE; PR ready for Ming. Follow-ups: 409 could return the original id (API change, Ming's call); uvicorn access log prints query strings (deployment repo, R8).
