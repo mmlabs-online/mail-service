@@ -13,7 +13,9 @@ from starlette.types import Message, Scope
 
 from app.api.body import MAX_BODY_BYTES, READ_TIMEOUT_S, inline_schema, read_json_body
 from app.main import create_app
+from app.registry import Registry
 from tests.conftest import make_settings
+from tests.test_caller import UNAUTHORIZED, settings_for
 
 SENTINEL = "SENTINEL-do-not-leak-9f3a"
 CAP = 1024
@@ -267,3 +269,35 @@ def test_inline_schema_has_no_defs() -> None:
     assert "$ref" not in json.dumps(schema)
     assert schema["properties"]["item"]["properties"]["name"]["type"] == "string"
     assert schema["properties"]["items"]["items"]["properties"]["name"]["type"] == "string"
+
+
+@pytest.mark.parametrize(
+    ("env", "headers", "expected"),
+    [
+        ("test", [], 401),
+        ("test", [(b"x-mail-app", b"nobody")], 401),
+        ("staging", [(b"x-mail-app", b"simap")], 401),
+        # Production does not mount /v1/preview (D4): 404, and the body is still not read.
+        ("production", [(b"x-mail-app", b"simap")], 404),
+    ],
+)
+@pytest.mark.parametrize("framing", ["oversized", "chunked"])
+async def test_unauthenticated_body_never_read(
+    example_registry: Registry,
+    env: str,
+    headers: list[tuple[bytes, bytes]],
+    expected: int,
+    framing: str,
+) -> None:
+    app = create_app(settings_for(env), registry=example_registry)
+    length = [(b"content-length", str(1024 * 1024).encode())] if framing == "oversized" else []
+    status, body, calls = await _raw(
+        app,
+        [*length, (b"content-type", b"application/json"), *headers],
+        [_body(b"x" * 1024, more=True)],
+        path="/v1/preview",
+    )
+    assert status == expected
+    assert calls == 0
+    if expected == 401:
+        assert body == UNAUTHORIZED
