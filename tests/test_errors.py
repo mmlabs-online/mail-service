@@ -7,7 +7,14 @@ from httpx import ASGITransport, AsyncClient
 from pydantic import BaseModel
 from starlette.types import Message, Receive, Scope, Send
 
-from app.core.errors import ServiceUnavailableError, UnhandledErrorMiddleware
+from app.core.errors import (
+    AppError,
+    LengthRequiredError,
+    PayloadTooLargeError,
+    ServiceUnavailableError,
+    UnhandledErrorMiddleware,
+    UnsupportedMediaTypeError,
+)
 from app.main import create_app
 from tests.conftest import PRODUCTION_ENV, make_settings
 
@@ -70,6 +77,31 @@ async def test_app_error_envelope() -> None:
     assert resp.status_code == 503
     assert resp.headers["retry-after"] == "60"
     assert resp.json()["error"]["code"] == "service_unavailable"
+
+
+@pytest.mark.parametrize(
+    ("error", "status_code", "code"),
+    [
+        (LengthRequiredError, 411, "length_required"),
+        (PayloadTooLargeError, 413, "payload_too_large"),
+        (UnsupportedMediaTypeError, 415, "unsupported_media_type"),
+    ],
+)
+async def test_body_limit_errors_envelope(
+    error: type[AppError], status_code: int, code: str
+) -> None:
+    app = create_app(make_settings())
+    router = APIRouter()
+
+    @router.get("/limit")
+    async def limit() -> None:
+        raise error("Fixed text")
+
+    app.include_router(router)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
+        resp = await c.get("/limit")
+    assert resp.status_code == status_code
+    assert resp.json() == {"error": {"code": code, "message": "Fixed text", "details": None}}
 
 
 async def test_unhandled_exception_envelope_no_leak() -> None:

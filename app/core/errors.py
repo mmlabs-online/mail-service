@@ -21,6 +21,9 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 logger = logging.getLogger(__name__)
 
+# One value for every 503 that tells the caller to retry (compose, queue_full).
+RETRY_AFTER_SECONDS = 30
+
 
 class AppError(Exception):
     status_code: int = status.HTTP_400_BAD_REQUEST
@@ -79,6 +82,30 @@ class ServiceUnavailableError(AppError):
     code = "service_unavailable"
 
 
+class LengthRequiredError(AppError):
+    status_code = status.HTTP_411_LENGTH_REQUIRED
+    code = "length_required"
+
+    def __init__(self, message: str) -> None:
+        super().__init__(message, details=None)
+
+
+class PayloadTooLargeError(AppError):
+    status_code = status.HTTP_413_CONTENT_TOO_LARGE
+    code = "payload_too_large"
+
+    def __init__(self, message: str) -> None:
+        super().__init__(message, details=None)
+
+
+class UnsupportedMediaTypeError(AppError):
+    status_code = status.HTTP_415_UNSUPPORTED_MEDIA_TYPE
+    code = "unsupported_media_type"
+
+    def __init__(self, message: str) -> None:
+        super().__init__(message, details=None)
+
+
 class UnknownTypeError(UnprocessableError):
     code = "unknown_type"
 
@@ -115,7 +142,7 @@ class ErrorBody(BaseModel):
             "Machine-readable code, e.g. validation_error, unprocessable, not_found,"
             " method_not_allowed, conflict, unauthorized, permission_denied, rate_limited,"
             " service_unavailable, internal_error, unknown_type, invalid_data, link_not_allowed,"
-            " type_not_allowed."
+            " type_not_allowed, length_required, payload_too_large, unsupported_media_type."
         )
     )
     message: str
