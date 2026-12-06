@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| State | IN_PROGRESS |
+| State | REVIEW |
 | Priority | P1 |
 | Size | S |
 | Areas | api, security |
@@ -34,3 +34,4 @@ MAIL-004 plan, Part A (`ticket/MAIL-004`: `work/tickets/MAIL-004/plan.md`; copie
 
 ## Handoff
 - 2026-12-06 — claude — Created from the MAIL-004 split (Q41). Plan Part A approved by Ming. IN_PROGRESS (batch 2026-12-05-1, ticket 6).
+- 2026-12-06 — claude — IMPLEMENT done (4 commits, `make check` 997 passed, 1 xfailed); impl-log Attempt 1. REVIEW.
