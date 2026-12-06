@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import logging
 from collections.abc import AsyncIterator
 from typing import Annotated, Any
 
@@ -103,7 +104,9 @@ async def _raw(
     async def send(message: Message) -> None:
         out.append(message)
 
-    await app(scope, receive, send)
+    # A regression that reads the body before auth, or drops the read timeout, must fail fast
+    # instead of hanging on the stalled receive below.
+    await asyncio.wait_for(app(scope, receive, send), timeout=5)
     status = next(m["status"] for m in out if m["type"] == "http.response.start")
     raw = b"".join(m.get("body", b"") for m in out if m["type"] == "http.response.body")
     return status, json.loads(raw), calls
@@ -146,6 +149,33 @@ async def test_non_digit_length_411(value: str) -> None:
     )
     assert status == 411
     assert body["error"]["code"] == "length_required"
+    assert calls == 0
+
+
+async def test_latin1_digit_like_length_411() -> None:
+    # b"\xb2" decodes (latin-1) to "²": isdigit() is True but int() refuses it.
+    status, body, calls = await _raw(
+        _app(), [(b"content-length", b"\xb2"), (b"content-type", b"application/json")], []
+    )
+    assert status == 411
+    assert body["error"]["code"] == "length_required"
+    assert calls == 0
+
+
+async def test_leading_zeros_length_accepted() -> None:
+    payload = b'{"name":"An"}'
+    length = "0" * 5000 + str(len(payload))
+    status, body, _ = await _raw(_app(), _hdr(length), [_body(payload)])
+    assert status == 200
+    assert body == {"name": "An"}
+
+
+async def test_huge_digit_length_413() -> None:
+    status, body, calls = await _raw(_app(), _hdr("9" * 5000), [])
+    assert status == 413
+    assert body == {
+        "error": {"code": "payload_too_large", "message": body["error"]["message"], "details": None}
+    }
     assert calls == 0
 
 
@@ -224,7 +254,8 @@ async def test_malformed_json_422_validation_error_loc_body() -> None:
         assert all(set(d) == {"type", "loc", "msg"} for d in error["details"])
 
 
-async def test_errors_echo_nothing() -> None:
+async def test_errors_echo_nothing(caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level(logging.DEBUG)
     payload = json.dumps({"name": 1, "extra": SENTINEL}).encode()
 
     async def chunked() -> AsyncIterator[bytes]:
@@ -249,6 +280,7 @@ async def test_errors_echo_nothing() -> None:
     status, body, _ = await _raw(_app(), _hdr(50), [_body(SENTINEL.encode())])
     assert status == 422
     assert SENTINEL not in json.dumps(body)
+    assert SENTINEL not in caplog.text
 
 
 async def test_auth_dependency_before_body() -> None:

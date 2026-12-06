@@ -30,10 +30,12 @@ def _declared_length(request: Request, cap: int) -> int:
     value = request.headers.get("content-length")
     if value is None or not value.isascii() or not value.isdigit():
         raise LengthRequiredError("Content-Length is required")
-    length = int(value)
-    if length > cap:
+    # Leading zeros are legal HTTP; strip them so int() never sees more digits than the cap
+    # has (Python refuses to convert strings over 4300 digits, which would surface as a 500).
+    digits = value.lstrip("0") or "0"
+    if len(digits) > len(str(cap)) or int(digits) > cap:
         raise PayloadTooLargeError("Request body is too large")
-    return length
+    return int(digits)
 
 
 def _is_json(request: Request) -> bool:
