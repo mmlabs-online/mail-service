@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| State | IN_PROGRESS |
+| State | REVIEW |
 | Priority | P2 |
 | Size | S |
 | Areas | security |
@@ -45,3 +45,4 @@ Close the review findings MAIL-007b merged with: pin the untested rules and stop
 - 2026-12-05 — claude — BACKLOG; created from MAIL-007b's review findings (PR #20 merged before the reviewer verdict). Touches High paths (`app/**`).
 - 2026-12-06 — claude — PLANNING; claimed (proposed to Ming 2026-12-05, no objection). Planner dispatched.
 - 2026-12-06 — claude — Plan approved by Ming (Q60–Q62 defaults). IMPLEMENT.
+- 2026-12-06 — claude — IMPLEMENT done (3 commits, `make check` 1035 passed, 1 xfailed); impl-log Attempt 1. REVIEW.
