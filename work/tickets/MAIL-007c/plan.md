@@ -1,4 +1,4 @@
-Status: READY
+Status: APPROVED (2026-12-06, Ming: Q60–Q62 defaults)
 
 # Plan — MAIL-007c: Identifier hardening and test gaps left from MAIL-007b
 
