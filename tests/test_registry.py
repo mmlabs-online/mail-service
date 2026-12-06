@@ -14,11 +14,16 @@ from pydantic import (
     Field,
     HttpUrl,
     PlainValidator,
+    PrivateAttr,
     SecretStr,
     WrapValidator,
+    computed_field,
     constr,
     create_model,
+    field_serializer,
     field_validator,
+    model_serializer,
+    model_validator,
 )
 
 from app.mail.text import PlainText
@@ -298,3 +303,91 @@ def test_decorator_validators_refused(test_renderer: Renderer, mode: str) -> Non
     )
     with pytest.raises(RegistryError, match=r"plain or wrap field validator"):
         build_registry([_t(data=data, link_fields=())], test_renderer)
+
+
+# --- model hooks (MAIL-007c, Q61): refused on every model in the walk -------------------------
+
+
+def _hook_model(kind: str) -> type[MailData]:
+    namespace: dict[str, Any] = {
+        "__annotations__": {"name": PlainText},
+        "name": Field(max_length=5),
+    }
+    if kind == "post_init":
+
+        def model_post_init(self: Any, context: Any) -> None:
+            return None
+
+        namespace["model_post_init"] = model_post_init
+    elif kind == "private_attr":
+        namespace["__annotations__"]["_cache"] = int
+        namespace["_cache"] = PrivateAttr(default=0)
+    elif kind == "wrap_validator":
+
+        def wrap(cls: Any, value: Any, handler: Any) -> Any:
+            return handler(value)
+
+        namespace["wrap"] = model_validator(mode="wrap")(classmethod(wrap))
+    elif kind == "computed_field":
+        shout = property(lambda self: self.name.upper())
+        namespace["shout"] = computed_field(return_type=str)(shout)
+    elif kind == "model_serializer":
+        namespace["ser"] = model_serializer(lambda self: {"name": self.name})
+    elif kind == "field_serializer":
+        namespace["ser"] = field_serializer("name")(lambda self, value: value)
+    else:
+        raise AssertionError(kind)
+    return type("Hooked", (MailData,), namespace)
+
+
+def _wrap_in_event(inner: type[MailData]) -> type[MailData]:
+    return create_model("Outer", __base__=MailData, event=(inner, ...))
+
+
+@pytest.mark.parametrize(
+    ("kind", "nested", "hook"),
+    [
+        ("post_init", False, "model_post_init"),
+        ("private_attr", False, "private attributes"),
+        ("wrap_validator", False, "wrap model validator"),
+        ("post_init", True, "model_post_init"),
+    ],
+    ids=["post_init", "private_attr", "wrap_validator", "nested_post_init"],
+)
+def test_model_hooks_refused(test_renderer: Renderer, kind: str, nested: bool, hook: str) -> None:
+    data = _hook_model(kind)
+    data = _wrap_in_event(data) if nested else data
+    with pytest.raises(RegistryError, match=rf"data model Hooked has a .*{hook}"):
+        build_registry([_t(data=data, link_fields=())], test_renderer)
+
+
+@pytest.mark.parametrize(
+    ("kind", "nested", "hook"),
+    [
+        ("computed_field", False, "computed field"),
+        ("model_serializer", False, "model serializer"),
+        ("field_serializer", False, "field serializer"),
+        ("computed_field", True, "computed field"),
+    ],
+    ids=["computed_field", "model_serializer", "field_serializer", "nested_computed_field"],
+)
+def test_serializer_hooks_refused(
+    test_renderer: Renderer, kind: str, nested: bool, hook: str
+) -> None:
+    data = _hook_model(kind)
+    data = _wrap_in_event(data) if nested else data
+    with pytest.raises(RegistryError, match=rf"data model Hooked has a {hook}"):
+        build_registry([_t(data=data, link_fields=())], test_renderer)
+
+
+def test_before_model_validator_allowed(test_renderer: Renderer) -> None:
+    def before(cls: Any, value: Any) -> Any:
+        return value
+
+    namespace = {
+        "__annotations__": {"name": PlainText},
+        "name": Field(max_length=5),
+        "before": model_validator(mode="before")(classmethod(before)),
+    }
+    data = type("M", (MailData,), namespace)
+    build_registry([_t(data=data, link_fields=())], test_renderer)

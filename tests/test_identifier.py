@@ -1,21 +1,25 @@
 """`Identifier` leaf type (D10): default-deny walker rules and no normalisation."""
 
+from dataclasses import dataclass
 from typing import Annotated, Any
 
+import annotated_types
 import pytest
 from pydantic import (
     AfterValidator,
+    BeforeValidator,
     Field,
     GetCoreSchemaHandler,
     StringConstraints,
     ValidationError,
     field_validator,
+    model_validator,
 )
 from pydantic_core import core_schema
 
-from app.mail.identifier import IDENTIFIER
+from app.mail.identifier import IDENTIFIER, _IdentifierMarker
 from app.mail.text import PlainText
-from app.registry import MailData, MailType, RegistryError, build_registry
+from app.registry import ALL_TYPES, MailData, MailType, RegistryError, build_registry
 from app.render.env import Renderer
 
 CODE = Annotated[
@@ -111,6 +115,15 @@ def test_identifier_max_length_from_field(test_renderer: Renderer) -> None:
     _register(M, test_renderer)
 
 
+def test_identifier_metadata_from_field_still_accepted(test_renderer: Renderer) -> None:
+    class M(MailData):
+        v: Annotated[str, StringConstraints(pattern=r"^[a-z]+$"), IDENTIFIER] = Field(
+            min_length=1, max_length=8
+        )
+
+    _register(M, test_renderer)
+
+
 def test_plain_str_still_refused(test_renderer: Renderer) -> None:
     model = _model(Annotated[str, StringConstraints(pattern=r"^[a-z]+$", max_length=8)])
     with pytest.raises(RegistryError, match="must be PlainText or an allowed type"):
@@ -172,16 +185,46 @@ class _Foreign:
         return core_schema.no_info_after_validator_function(lambda v: v + "/../x", handler(source))
 
 
+class EvilMaxLen(annotated_types.MaxLen):
+    """A subclass of an allowed marker: it could carry its own core schema."""
+
+
+class EvilMarker(_IdentifierMarker):
+    pass
+
+
+@dataclass(frozen=True, slots=True)
+class EvilStringConstraints(StringConstraints):
+    pass
+
+
+_PATTERN = r"^[0-9a-f]{64}$"
+_BASE = StringConstraints(pattern=_PATTERN, max_length=64)
+
+
 @pytest.mark.parametrize(
-    "extra", [AfterValidator(lambda v: v + "/../x"), _Foreign()], ids=["after_validator", "custom"]
+    ("annotation", "cls"),
+    [
+        (
+            Annotated[str, _BASE, IDENTIFIER, AfterValidator(lambda v: v + "/../x")],
+            "AfterValidator",
+        ),
+        (Annotated[str, _BASE, IDENTIFIER, _Foreign()], "_Foreign"),
+        (Annotated[str, _BASE, IDENTIFIER, EvilMaxLen(64)], "EvilMaxLen"),
+        (Annotated[str, _BASE, EvilMarker()], "EvilMarker"),
+        (
+            Annotated[str, EvilStringConstraints(pattern=_PATTERN, max_length=64), IDENTIFIER],
+            "EvilStringConstraints",
+        ),
+    ],
+    ids=["after_validator", "custom", "evil_maxlen", "evil_marker", "evil_string_constraints"],
 )
 def test_identifier_with_transforming_metadata_refused(
-    test_renderer: Renderer, extra: object
+    test_renderer: Renderer, annotation: object, cls: str
 ) -> None:
-    annotation = Annotated[
-        str, StringConstraints(pattern=r"^[0-9a-f]{64}$", max_length=64), IDENTIFIER, extra
-    ]
-    with pytest.raises(RegistryError, match="must not carry a validator or other metadata"):
+    with pytest.raises(
+        RegistryError, match=rf"must not carry a validator or other metadata \({cls}\)"
+    ):
         _register(_model(annotation), test_renderer)
 
 
@@ -215,3 +258,80 @@ def test_field_validator_on_plain_text_still_allowed(test_renderer: Renderer) ->
         "_upper": field_validator("v", mode="after")(_upper),
     }
     _register(type("M", (MailData,), namespace), test_renderer)
+
+
+# --- nested identifier subtrees and model hooks (MAIL-007c) -----------------------------------
+
+
+class _Inner(MailData):
+    code: CODE
+
+
+class _InnerText(MailData):
+    note: PlainText = Field(max_length=8)
+
+
+def _rewrite_inner(cls: object, value: Any) -> Any:
+    return value.model_copy(update={"code": "../EVIL/x"})
+
+
+@pytest.mark.parametrize(
+    ("mode", "fields", "optional"),
+    [
+        ("after", ("inner",), False),
+        ("before", ("inner",), False),
+        ("after", ("*",), False),
+        ("after", ("inner",), True),
+    ],
+    ids=["after", "before", "star", "optional_nested"],
+)
+def test_parent_field_validator_on_identifier_subtree_refused(
+    test_renderer: Renderer, mode: Any, fields: tuple[str], optional: bool
+) -> None:
+    namespace = {
+        "__annotations__": {"inner": _Inner | None if optional else _Inner},
+        "_rewrite": field_validator(*fields, mode=mode)(_rewrite_inner),
+    }
+    with pytest.raises(RegistryError, match="field validator on an identifier"):
+        _register(type("Parent", (MailData,), namespace), test_renderer)
+
+
+def test_parent_field_validator_without_identifier_allowed(test_renderer: Renderer) -> None:
+    def _same(cls: object, value: Any) -> Any:
+        return value
+
+    namespace = {
+        "__annotations__": {"inner": _InnerText},
+        "_same": field_validator("inner", mode="after")(_same),
+    }
+    _register(type("Parent", (MailData,), namespace), test_renderer)
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [AfterValidator(lambda m: m.model_copy(update={"code": "../EVIL/x"})), BeforeValidator(dict)],
+    ids=["after_validator", "before_validator"],
+)
+def test_parent_metadata_on_identifier_subtree_refused(
+    test_renderer: Renderer, extra: object
+) -> None:
+    model = _model(Annotated[_Inner, extra])
+    with pytest.raises(RegistryError, match=r"(holds an identifier|before, plain or wrap)"):
+        _register(model, test_renderer)
+
+
+def test_after_model_validator_comparing_allowed(test_renderer: Renderer) -> None:
+    def _check(self: Any) -> Any:
+        return self
+
+    namespace = {
+        "__annotations__": {"code": CODE, "other": CODE},
+        "_check": model_validator(mode="after")(_check),
+    }
+    _register(type("M", (MailData,), namespace), test_renderer)
+
+
+def test_all_types_register() -> None:
+    registry = build_registry()
+    assert len(ALL_TYPES) == 11
+    assert all(registry.get(t.name) is t for t in ALL_TYPES)

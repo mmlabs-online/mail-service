@@ -87,11 +87,9 @@ def _compiles(pattern: str) -> bool:
     return True
 
 
-_IDENTIFIER_METADATA = (
-    StringConstraints,
-    annotated_types.MaxLen,
-    annotated_types.MinLen,
-    type(IDENTIFIER),
+# Exact types, not subclasses: a subclass could override its own core schema and rewrite the value.
+_IDENTIFIER_METADATA = frozenset(
+    {StringConstraints, annotated_types.MaxLen, annotated_types.MinLen, type(IDENTIFIER)}
 )
 
 
@@ -116,15 +114,40 @@ def _check_identifier(name: str, path: str, metadata: list[Any]) -> None:
         raise RegistryError(
             f"{name}: identifier field {path} needs an anchored ASCII pattern and max_length"
         )
-    if not all(isinstance(m, _IDENTIFIER_METADATA) for m in metadata):
+    foreign = [m for m in metadata if type(m) not in _IDENTIFIER_METADATA]
+    if foreign:
         # An `AfterValidator` or any object with its own core schema could rewrite the value.
         raise RegistryError(
-            f"{name}: identifier field {path} must not carry a validator or other metadata"
+            f"{name}: identifier field {path} must not carry a validator or other metadata "
+            f"({type(foreign[0]).__name__})"
         )
 
 
-def _leaf_paths(model: type[MailData], prefix: str, name: str, seen: frozenset[Any]) -> set[str]:
-    """Default-deny walk of a data model: returns the HttpUrl paths, raises on any other leaf."""
+def _check_hooks(model: type[MailData], name: str) -> None:
+    """Refuse model-level hooks that can rewrite or re-expose a value after its checks (Q61)."""
+    decorators = model.__pydantic_decorators__
+    hook = None
+    if model.__pydantic_post_init__ is not None:
+        hook = "model_post_init or private attributes"
+    elif any(d.info.mode == "wrap" for d in decorators.model_validators.values()):
+        hook = "wrap model validator"
+    elif decorators.computed_fields:
+        hook = "computed field"
+    elif decorators.model_serializers:
+        hook = "model serializer"
+    elif decorators.field_serializers:
+        hook = "field serializer"
+    if hook is not None:
+        raise RegistryError(f"{name}: data model {model.__name__} has a {hook}")
+
+
+def _leaf_paths(
+    model: type[MailData], prefix: str, name: str, seen: frozenset[Any]
+) -> tuple[set[str], bool]:
+    """Default-deny walk of a data model.
+
+    Returns the HttpUrl paths and whether the subtree holds an identifier; raises on any other leaf.
+    """
     seen = seen | {model}
     where = prefix.rstrip(".") or "<root>"
     config = model.model_config
@@ -132,6 +155,7 @@ def _leaf_paths(model: type[MailData], prefix: str, name: str, seen: frozenset[A
         raise RegistryError(
             f"{name}: data model {where} must keep extra='forbid' and hide_input_in_errors=True"
         )
+    _check_hooks(model, name)
     if any(
         d.info.mode in ("plain", "wrap")
         for d in model.__pydantic_decorators__.field_validators.values()
@@ -168,7 +192,16 @@ def _leaf_paths(model: type[MailData], prefix: str, name: str, seen: frozenset[A
         elif isinstance(inner, type) and issubclass(inner, MailData):
             if inner in seen:
                 raise RegistryError(f"{name}: recursive data models are not supported ({path})")
-            found |= _leaf_paths(inner, f"{path}.", name, seen)
+            urls, holds_identifier = _leaf_paths(inner, f"{path}.", name, seen)
+            found |= urls
+            if holds_identifier:
+                # A rewrite of the nested model would bypass its own identifier checks (Q62).
+                if metadata:
+                    raise RegistryError(
+                        f"{name}: field {path} holds an identifier and must not carry a validator "
+                        f"or other metadata ({type(metadata[0]).__name__})"
+                    )
+                identifiers.add(field_name)
         elif not (
             any(inner is s for s in _SCALARS)
             or typing.get_origin(inner) is Literal
@@ -180,7 +213,7 @@ def _leaf_paths(model: type[MailData], prefix: str, name: str, seen: frozenset[A
         for d in model.__pydantic_decorators__.field_validators.values()
     ):
         raise RegistryError(f"{name}: data model {where} has a field validator on an identifier")
-    return found
+    return found, bool(identifiers)
 
 
 class Registry:
@@ -216,7 +249,7 @@ class Registry:
     @staticmethod
     def _check_links(mail_type: MailType) -> None:
         name = mail_type.name
-        urls = _leaf_paths(mail_type.data, "", name, frozenset())
+        urls, _ = _leaf_paths(mail_type.data, "", name, frozenset())
         for path in mail_type.link_fields:
             if path not in urls:
                 raise RegistryError(f"{name}: link field {path} is not a URL field")
