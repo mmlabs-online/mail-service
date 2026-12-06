@@ -1,3 +1,4 @@
+import re
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, Request, Response
@@ -10,6 +11,7 @@ from app.core.errors import (
     ErrorEnvelope,
     IdempotencyConflictError,
     InvalidDataError,
+    NotFoundError,
     QueueFullError,
     ServiceUnavailableError,
 )
@@ -17,13 +19,16 @@ from app.core.idempotency import IdempotencyConflict, IdempotencyStore, canonica
 from app.delivery.dispatcher import Dispatcher, DispatcherClosed, MessageTooLarge, QueueFull
 from app.delivery.ids import new_message_id
 from app.delivery.mail import OutboundMail
+from app.delivery.status import StatusStore
 from app.mail.types import Priority
-from app.modules.messages.schemas import MessageAccepted, MessageRequest
+from app.modules.messages.schemas import MessageAccepted, MessageRequest, MessageStatus
 from app.registry import Registry
 from app.render.compose import compose
 from app.render.message import build_email
 
 router = APIRouter(tags=["messages"])
+
+_ID = re.compile(r"msg_[0-9a-f]{32}")
 
 
 @router.post(
@@ -140,3 +145,31 @@ async def send_message(
         raise InvalidDataError([{"field": "data", "reason": "message_too_large"}])
     store.put(caller.app_key, idempotency_key, canonical, mail.id, "queued")
     return MessageAccepted(id=mail.id, status="queued")
+
+
+@router.get(
+    "/messages/{message_id}",
+    responses={401: {"model": ErrorEnvelope}, 404: {"model": ErrorEnvelope}},
+)
+async def get_message(
+    message_id: str,
+    request: Request,
+    response: Response,
+    caller: Annotated[Caller, Depends(get_caller)],
+) -> MessageStatus:
+    """Status of one of the caller's own messages. Never the recipient or data (R1)."""
+    store: StatusStore = request.app.state.status_store
+    record = store.get(message_id) if _ID.fullmatch(message_id) else None
+    # One statement for malformed, unknown, expired and another app's id: one 404 body.
+    if record is None or record.app != caller.app_key:
+        raise NotFoundError("Not Found")
+    response.headers["Cache-Control"] = "no-store"
+    return MessageStatus(
+        id=record.id,
+        type=record.type,
+        status=record.status,
+        attempts=record.attempts,
+        last_error_kind=record.last_error_kind,
+        created_at=record.created_at,
+        sent_at=record.sent_at,
+    )

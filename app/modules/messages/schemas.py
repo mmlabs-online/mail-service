@@ -1,9 +1,11 @@
+from datetime import datetime
 from typing import Annotated, Literal
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StrictStr
 
 from app.api.recipient import strict_recipient
 from app.api.schemas import Locale, MailDataIn, TypeName
+from app.delivery.status import ErrorKind, MailStatus
 
 
 class MessageRequest(BaseModel):
@@ -20,3 +22,17 @@ class MessageRequest(BaseModel):
 class MessageAccepted(BaseModel):
     id: str
     status: Literal["queued"]
+
+
+class MessageStatus(BaseModel):
+    """Built field by field from a `StatusRecord`: never the app, recipient or data."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: str
+    type: str
+    status: MailStatus
+    attempts: int
+    last_error_kind: ErrorKind | None
+    created_at: datetime
+    sent_at: datetime | None
