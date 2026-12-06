@@ -313,6 +313,34 @@ class _Validate(MailData):
         return super().model_validate(obj, **kwargs)
 
 
+_REAL_DICT = BaseModel.__dict__["__dict__"]
+
+
+class _DictProp(MailData):
+    n: int = 1
+
+    # A pass-through property: pydantic-core's serializer would read whatever it returns.
+    __dict__ = property(_REAL_DICT.__get__, _REAL_DICT.__set__)  # type: ignore[assignment]
+
+
+class _OnComplete(MailData):
+    n: int = 1
+
+    @classmethod
+    def __pydantic_on_complete__(cls) -> None:  # could swap `__pydantic_serializer__`
+        return None
+
+
+class _InitSubParent(MailData):
+    @classmethod
+    def __pydantic_init_subclass__(cls, **kwargs: Any) -> None:
+        return None
+
+
+class _InitSubChild(_InitSubParent):
+    n: int = 1
+
+
 @pytest.mark.parametrize(
     ("bad", "key"),
     [
@@ -321,8 +349,20 @@ class _Validate(MailData):
         (_CoreSchema, "__get_pydantic_core_schema__"),
         (_Dump, "model_dump"),
         (_Validate, "model_validate"),
+        (_DictProp, "__dict__"),
+        (_OnComplete, "__pydantic_on_complete__"),
+        (_InitSubChild, "__pydantic_init_subclass__"),
     ],
-    ids=["getattribute", "mixin_getattribute", "core_schema", "model_dump", "model_validate"],
+    ids=[
+        "getattribute",
+        "mixin_getattribute",
+        "core_schema",
+        "model_dump",
+        "model_validate",
+        "dict_property",
+        "on_complete",
+        "init_subclass",
+    ],
 )
 @pytest.mark.parametrize("nested", [False, True], ids=["top", "nested"])
 def test_plain_python_overrides_refused(

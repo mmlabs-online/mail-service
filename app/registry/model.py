@@ -150,7 +150,14 @@ _OWN_OK = frozenset(
         "model_config", "model_fields", "model_computed_fields", "__hash__", "__module__",
         "__qualname__", "__doc__", "__annotations__", "__class_vars__", "__private_attributes__",
         "__signature__", "__abstractmethods__", "_abc_impl", "__parameters__", "__orig_bases__",
-        "__firstlineno__", "__static_attributes__", "__dict__", "__weakref__",
+        "__firstlineno__", "__static_attributes__",
+        # Data pydantic itself sets on every model class. Its hooks (`__pydantic_on_complete__`,
+        # `__pydantic_init_subclass__`) are deliberately not here: they can swap the serializer.
+        "__pydantic_complete__", "__pydantic_computed_fields__", "__pydantic_core_schema__",
+        "__pydantic_custom_init__", "__pydantic_decorators__", "__pydantic_extra_info__",
+        "__pydantic_fields__", "__pydantic_generic_metadata__", "__pydantic_parent_namespace__",
+        "__pydantic_post_init__", "__pydantic_serializer__", "__pydantic_setattr_handlers__",
+        "__pydantic_validator__",
     }
 )  # fmt: skip
 
@@ -165,8 +172,12 @@ def _check_overrides(model: type[MailData], name: str) -> None:
         if cls in MailData.__mro__:
             continue
         for key in vars(cls):
-            if key in _OWN_OK or (key.startswith("__pydantic_") and key.endswith("__")):
+            if key in _OWN_OK:
                 continue
+            if key in ("__dict__", "__weakref__") and isinstance(
+                vars(cls)[key], types.GetSetDescriptorType
+            ):
+                continue  # Python's own slot on a plain mixin, not a property
             if hasattr(BaseModel, key):
                 raise RegistryError(f"{name}: data model {model.__name__} overrides {key}")
 
