@@ -48,6 +48,10 @@ class DispatcherClosed(QueueFull):
         Exception.__init__(self, "dispatcher closed")
 
 
+class MessageTooLarge(ValueError):
+    """The serialised message is over `MAX_MESSAGE_BYTES`; the text never names the message."""
+
+
 class Dispatcher:
     def __init__(
         self,
@@ -97,7 +101,7 @@ class Dispatcher:
         if size is None:  # raised outside the handler: no __context__
             raise ValueError("message not serialisable")
         if size > MAX_MESSAGE_BYTES:
-            raise ValueError("message too large")
+            raise MessageTooLarge("message too large")
         if self._allowlist is not None and not recipient_allowed(mail.to, self._allowlist):
             self._status.add(
                 StatusRecord(

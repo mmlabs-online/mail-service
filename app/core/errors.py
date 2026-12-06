@@ -82,6 +82,20 @@ class ServiceUnavailableError(AppError):
     code = "service_unavailable"
 
 
+class QueueFullError(ServiceUnavailableError):
+    code = "queue_full"
+
+    def __init__(self) -> None:
+        super().__init__("Mail queue is full", headers={"Retry-After": str(RETRY_AFTER_SECONDS)})
+
+
+class IdempotencyConflictError(ConflictError):
+    code = "idempotency_conflict"
+
+    def __init__(self) -> None:
+        super().__init__("Idempotency-Key reused with a different body", details=None)
+
+
 class LengthRequiredError(AppError):
     status_code = status.HTTP_411_LENGTH_REQUIRED
     code = "length_required"
@@ -142,7 +156,8 @@ class ErrorBody(BaseModel):
             "Machine-readable code, e.g. validation_error, unprocessable, not_found,"
             " method_not_allowed, conflict, unauthorized, permission_denied, rate_limited,"
             " service_unavailable, internal_error, unknown_type, invalid_data, link_not_allowed,"
-            " type_not_allowed, length_required, payload_too_large, unsupported_media_type."
+            " type_not_allowed, length_required, payload_too_large, unsupported_media_type,"
+            " queue_full, idempotency_conflict."
         )
     )
     message: str

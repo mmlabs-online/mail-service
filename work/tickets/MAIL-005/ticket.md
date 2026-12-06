@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| State | BACKLOG |
+| State | PLANNING |
 | Priority | P1 |
 | Size | S |
 | Areas | api, security |
@@ -11,7 +11,7 @@
 | Needs Ming | — |
 | Attempts | 0 |
 | Created | 2026-12-04 |
-| Claimed by | — |
+| Claimed by | claude@2026-12-06T02:47:38Z |
 | PR | — |
 
 ## Goal
@@ -53,3 +53,4 @@ docs/spec-v1.md §7.1 (pause), §7.3, §6.2 (`/v1/status`), §8 (`ALERT_ZALO_*`)
 
 ## Handoff
 - 2026-12-04 — claude — BACKLOG; created from the spec §10 plan (spaceM debt issue #82). Gate `plan-approval`: touches High paths (`app/**`).
+- 2026-12-06 — claude — PLANNING (batch 2026-12-05-1); claimed. MAIL-004 merged, hotspot clear.

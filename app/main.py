@@ -11,6 +11,7 @@ from fastapi import FastAPI
 from app.api.v1 import build_v1_router
 from app.core.config import Settings, get_settings
 from app.core.errors import UnhandledErrorMiddleware, register_error_handlers
+from app.core.idempotency import IdempotencyStore
 from app.core.request_id import RequestIdMiddleware
 from app.delivery.dispatcher import SHUTDOWN_DRAIN_SECONDS, Dispatcher
 from app.delivery.ids import msgid_domain
@@ -121,6 +122,7 @@ def create_app(
     app.state.settings = settings
     app.state.status_store = status_store
     app.state.dispatcher = dispatcher
+    app.state.idempotency = IdempotencyStore()
     app.state.registry = registry or build_registry()  # a bad type definition stops startup
     register_error_handlers(app)
     app.include_router(health_router)
