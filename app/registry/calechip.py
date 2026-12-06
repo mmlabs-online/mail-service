@@ -1,11 +1,13 @@
-"""calechip event mails (`CALECHIP_*`, MAIL-007a): the five event notifications.
+"""calechip mails (`CALECHIP_*`): the five event notifications (MAIL-007a) and the two invitations
+(MAIL-007b).
 
-Ports `parseEventEmailRequest` and `renderEventEmail` from calechip's
-`supabase/functions/send-event-email/template.ts`. The invitation mails are MAIL-007b.
+Ports `parseEventEmailRequest`, `renderEventEmail`, `parseInvitationEmailRequest` and
+`renderInvitationEmail` from calechip's `supabase/functions/send-event-email/template.ts`.
 """
 
 from datetime import date
 from typing import Annotated, Final, Self
+from urllib.parse import quote
 
 from pydantic import AfterValidator, Field, StringConstraints, model_validator
 from pydantic_core import PydanticCustomError
@@ -29,6 +31,8 @@ EventId = Annotated[
     ),
     IDENTIFIER,
 ]
+# TS `GUEST_TOKEN`: a shared, non-expiring key to the event page (security consult F1).
+GuestToken = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$", max_length=64), IDENTIFIER]
 
 
 def _not_blank(value: str) -> str:
@@ -62,13 +66,42 @@ class CalechipEventData(MailData):
     event: EventInfo
 
 
-def event_context(data: CalechipEventData, url: str) -> dict[str, str]:
+class CalechipInvitationMemberData(MailData):
+    inviter_name: Name = Field(min_length=1, max_length=200)
+    recipient_name: Name = Field(min_length=1, max_length=200)
+    org_code: OrgCode | None = None
+    event: EventInfo
+
+
+class CalechipInvitationGuestData(MailData):
+    inviter_name: Name = Field(min_length=1, max_length=200)
+    event: EventInfo
+    # Not in repr and not in model_dump: templates and the subject cannot see it, only
+    # `guest_context` reads it (R1).
+    guest_token: GuestToken = Field(repr=False, exclude=True)
+
+
+def event_context(
+    data: CalechipEventData | CalechipInvitationMemberData, url: str
+) -> dict[str, str]:
     """Links and dates for the templates, built here and never from data (R4)."""
     event = data.event
     return {
         "logo_url": f"{url}/logo.png?v=2",
         "product_url": url,
         **event_links(data.org_code, event.id, url),
+        "dates": format_event_dates(event.start_date, event.end_date),
+        "weekdays": format_event_weekdays(event.start_date, event.end_date),
+    }
+
+
+def guest_context(data: CalechipInvitationGuestData, url: str) -> dict[str, str]:
+    """The guest link is built here from the token (R4); a guest has no profile or org links."""
+    event = data.event
+    return {
+        "logo_url": f"{url}/logo.png?v=2",
+        "product_url": url,
+        "button_url": f"{url}/guest/{quote(data.guest_token, safe='')}",
         "dates": format_event_dates(event.start_date, event.end_date),
         "weekdays": format_event_weekdays(event.start_date, event.end_date),
     }
@@ -103,4 +136,26 @@ TYPES: Final = (
         "Your request to join {{ event.name }} was declined",
     ),
     _type("ATTENDANCE_REMOVED", "attendance_removed", "You were removed from {{ event.name }}"),
+    MailType(
+        name="CALECHIP_INVITATION_GUEST",
+        app="calechip",
+        data=CalechipInvitationGuestData,
+        template="calechip/invitation_guest",
+        layout="calechip",
+        subject="{{ inviter_name }} invited you to {{ event.name }}",
+        link_fields=(),
+        priority=Priority.NORMAL,
+        context=guest_context,
+    ),
+    MailType(
+        name="CALECHIP_INVITATION_MEMBER",
+        app="calechip",
+        data=CalechipInvitationMemberData,
+        template="calechip/invitation_member",
+        layout="calechip",
+        subject="{{ inviter_name }} invited you to {{ event.name }}",
+        link_fields=(),
+        priority=Priority.NORMAL,
+        context=event_context,
+    ),
 )

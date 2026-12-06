@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| State | PLANNING |
+| State | MERGED |
 | Priority | P2 |
 | Size | S |
 | Areas | api, security |
@@ -12,7 +12,7 @@
 | Attempts | 0 |
 | Created | 2026-12-05 |
 | Claimed by | claude@2026-12-05T06:01:29Z |
-| PR | — |
+| PR | https://github.com/mmlabs-online/mail-service/pull/20 |
 
 ## Goal
 calechip's guest and member invitation mails render from mail-service as they do today; the guest token never leaks.
@@ -61,3 +61,7 @@ MAIL-007 plan (`ticket/MAIL-007`: `work/tickets/MAIL-007/plan.md`, section "Foll
 ## Handoff
 - 2026-12-05 — claude — BACKLOG; created from the MAIL-007 split proposal (batch 2026-12-05-1). Gate `plan-approval`: touches High paths (`app/**`).
 - 2026-12-05 — claude — PLANNING (batch 2026-12-05-1, ticket 5); claimed.
+- 2026-12-05 — claude — Plan approved by Ming (Q35–Q40 defaults; Q40 debt spaceM#99). Main merged (MAIL-003c in). IMPLEMENT.
+- 2026-12-05 — claude — IMPLEMENT done (3 commits C1-C3, `make check` 956 passed); impl-log Attempt 1. REVIEW.
+- 2026-12-05 — claude — Appsec Attempt 1: PASS (🟢1 isinstance metadata allowlist, 🟢2 model-level rewrite paths, 🟢3 serializer hooks). Reviewer Attempt 1: REWORK, 2 test-only 🟡 (R5 before-mode field-validator refusal untested; R18 200-char name caps untested); code correct, AC4/AC5 were PR-body items.
+- 2026-12-05 — claude — PR #20 merged by Ming at 11:28 before the reviewer verdict arrived (not a D19 agent merge). PR body filled in after merge. Reviewer 🟡 and appsec 🟢 moved to MAIL-007c. Done here.

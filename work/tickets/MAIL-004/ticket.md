@@ -2,12 +2,12 @@
 
 | Field | Value |
 |---|---|
-| State | PLANNING |
+| State | IN_PROGRESS |
 | Priority | P1 |
 | Size | M |
 | Areas | api, security |
 | Gate | plan-approval |
-| Depends on | MAIL-002b, MAIL-003c |
+| Depends on | MAIL-002b, MAIL-003c, MAIL-004a |
 | Needs Ming | — |
 | Attempts | 0 |
 | Created | 2026-12-04 |
@@ -58,3 +58,5 @@ docs/spec-v1.md §6.1, §6.2, §7.2; decisions M8, M11, M13 (one recipient).
 ## Handoff
 - 2026-12-04 — claude — BACKLOG; created from the spec §10 plan (spaceM debt issue #82). Gate `plan-approval`: touches High paths (`app/**`).
 - 2026-12-05 — claude — PLANNING (batch 2026-12-05-1, ticket 6); claimed.
+- 2026-12-06 — claude — Plan approved by Ming (Q41–Q59 defaults). Split (Q41): Part A → MAIL-004a (first PR), this ticket keeps Part B and waits for MAIL-004a to merge. D12 recorded; M-10 added; debt spaceM#100 (StatusStore cap), #101 (per-app fairness); spaceM#94 commented (Q50).
+- 2026-12-06 — claude — MAIL-004a merged (#22). IMPLEMENT Part B.

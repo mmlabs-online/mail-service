@@ -253,6 +253,68 @@
      "location": "Phòng 3.1, Quận 1, Hồ Chí Minh"
     }
    }
+  },
+  {
+   "name": "invitation_member_org",
+   "kind": "invitation_member",
+   "data": {
+    "inviter_name": "Trần Văn Bình",
+    "recipient_name": "Nguyễn Thị Ánh",
+    "org_code": "acme-test",
+    "event": {
+     "id": "00000000-0000-4000-8000-000000000040",
+     "name": "Họp nhóm quý 4",
+     "start_date": "2026-10-12",
+     "end_date": "2026-10-14",
+     "location": "Phòng 3.1, Quận 1, Hồ Chí Minh"
+    }
+   }
+  },
+  {
+   "name": "invitation_member_org_null",
+   "kind": "invitation_member",
+   "data": {
+    "inviter_name": "Trần Văn Bình",
+    "recipient_name": "Nguyễn Thị Ánh",
+    "org_code": null,
+    "event": {
+     "id": "00000000-0000-4000-8000-000000000041",
+     "name": "Họp nhóm quý 4",
+     "start_date": "2026-10-12",
+     "end_date": "2026-10-12",
+     "location": "Phòng 3.1, Quận 1, Hồ Chí Minh"
+    }
+   }
+  },
+  {
+   "name": "invitation_guest_baseline",
+   "kind": "invitation_guest",
+   "data": {
+    "inviter_name": "Trần Văn Bình",
+    "event": {
+     "id": "00000000-0000-4000-8000-000000000042",
+     "name": "Họp nhóm quý 4",
+     "start_date": "2026-10-12",
+     "end_date": "2026-10-14",
+     "location": "Phòng 3.1, Quận 1, Hồ Chí Minh"
+    },
+    "guest_token": "deadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef"
+   }
+  },
+  {
+   "name": "invitation_guest_escaping",
+   "kind": "invitation_guest",
+   "data": {
+    "inviter_name": "<b>x</b> & \"q\" 'a'",
+    "event": {
+     "id": "00000000-0000-4000-8000-000000000043",
+     "name": "<i>y</i> & \"r\" 'b'",
+     "start_date": "2026-10-12",
+     "end_date": "2026-10-12",
+     "location": "<u>z</u> & \"s\" 'c'"
+    },
+    "guest_token": "deadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef"
+   }
   }
  ],
  "invalid": [
@@ -486,6 +548,254 @@
      "start_date": "2026-10-12",
      "end_date": "2026-10-12",
      "location": "meet.google.com/abc-defg"
+    }
+   }
+  },
+  {
+   "name": "guest_token_uppercase",
+   "kind": "invitation_guest",
+   "data": {
+    "inviter_name": "Trần Văn Bình",
+    "event": {
+     "id": "00000000-0000-4000-8000-000000000050",
+     "name": "Họp nhóm quý 4",
+     "start_date": "2026-10-12",
+     "end_date": "2026-10-12",
+     "location": "Phòng 3.1, Quận 1, Hồ Chí Minh"
+    },
+    "guest_token": "DEADBEEFDEADBEEFDEADBEEFDEADBEEFDEADBEEFDEADBEEFDEADBEEFDEADBEEF"
+   }
+  },
+  {
+   "name": "guest_token_63",
+   "kind": "invitation_guest",
+   "data": {
+    "inviter_name": "Trần Văn Bình",
+    "event": {
+     "id": "00000000-0000-4000-8000-000000000051",
+     "name": "Họp nhóm quý 4",
+     "start_date": "2026-10-12",
+     "end_date": "2026-10-12",
+     "location": "Phòng 3.1, Quận 1, Hồ Chí Minh"
+    },
+    "guest_token": "deadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbee"
+   }
+  },
+  {
+   "name": "guest_token_65",
+   "kind": "invitation_guest",
+   "data": {
+    "inviter_name": "Trần Văn Bình",
+    "event": {
+     "id": "00000000-0000-4000-8000-000000000052",
+     "name": "Họp nhóm quý 4",
+     "start_date": "2026-10-12",
+     "end_date": "2026-10-12",
+     "location": "Phòng 3.1, Quận 1, Hồ Chí Minh"
+    },
+    "guest_token": "deadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefd"
+   }
+  },
+  {
+   "name": "guest_token_trailing_newline",
+   "kind": "invitation_guest",
+   "data": {
+    "inviter_name": "Trần Văn Bình",
+    "event": {
+     "id": "00000000-0000-4000-8000-000000000053",
+     "name": "Họp nhóm quý 4",
+     "start_date": "2026-10-12",
+     "end_date": "2026-10-12",
+     "location": "Phòng 3.1, Quận 1, Hồ Chí Minh"
+    },
+    "guest_token": "deadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef\n"
+   }
+  },
+  {
+   "name": "guest_token_trailing_space",
+   "kind": "invitation_guest",
+   "data": {
+    "inviter_name": "Trần Văn Bình",
+    "event": {
+     "id": "00000000-0000-4000-8000-000000000054",
+     "name": "Họp nhóm quý 4",
+     "start_date": "2026-10-12",
+     "end_date": "2026-10-12",
+     "location": "Phòng 3.1, Quận 1, Hồ Chí Minh"
+    },
+    "guest_token": "deadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef "
+   }
+  },
+  {
+   "name": "guest_token_63_newline",
+   "kind": "invitation_guest",
+   "data": {
+    "inviter_name": "Trần Văn Bình",
+    "event": {
+     "id": "00000000-0000-4000-8000-000000000055",
+     "name": "Họp nhóm quý 4",
+     "start_date": "2026-10-12",
+     "end_date": "2026-10-12",
+     "location": "Phòng 3.1, Quận 1, Hồ Chí Minh"
+    },
+    "guest_token": "deadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbee\n"
+   }
+  },
+  {
+   "name": "guest_token_null",
+   "kind": "invitation_guest",
+   "data": {
+    "inviter_name": "Trần Văn Bình",
+    "event": {
+     "id": "00000000-0000-4000-8000-000000000056",
+     "name": "Họp nhóm quý 4",
+     "start_date": "2026-10-12",
+     "end_date": "2026-10-12",
+     "location": "Phòng 3.1, Quận 1, Hồ Chí Minh"
+    },
+    "guest_token": null
+   }
+  },
+  {
+   "name": "guest_missing_token",
+   "kind": "invitation_guest",
+   "data": {
+    "inviter_name": "Trần Văn Bình",
+    "event": {
+     "id": "00000000-0000-4000-8000-000000000057",
+     "name": "Họp nhóm quý 4",
+     "start_date": "2026-10-12",
+     "end_date": "2026-10-12",
+     "location": "Phòng 3.1, Quận 1, Hồ Chí Minh"
+    }
+   }
+  },
+  {
+   "name": "guest_org_code_set",
+   "kind": "invitation_guest",
+   "data": {
+    "inviter_name": "Trần Văn Bình",
+    "event": {
+     "id": "00000000-0000-4000-8000-000000000058",
+     "name": "Họp nhóm quý 4",
+     "start_date": "2026-10-12",
+     "end_date": "2026-10-12",
+     "location": "Phòng 3.1, Quận 1, Hồ Chí Minh"
+    },
+    "guest_token": "deadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef",
+    "org_code": "acme-test"
+   }
+  },
+  {
+   "name": "guest_org_code_null",
+   "kind": "invitation_guest",
+   "data": {
+    "inviter_name": "Trần Văn Bình",
+    "event": {
+     "id": "00000000-0000-4000-8000-000000000059",
+     "name": "Họp nhóm quý 4",
+     "start_date": "2026-10-12",
+     "end_date": "2026-10-12",
+     "location": "Phòng 3.1, Quận 1, Hồ Chí Minh"
+    },
+    "guest_token": "deadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef",
+    "org_code": null
+   }
+  },
+  {
+   "name": "guest_recipient_name_set",
+   "kind": "invitation_guest",
+   "data": {
+    "inviter_name": "Trần Văn Bình",
+    "event": {
+     "id": "00000000-0000-4000-8000-000000000060",
+     "name": "Họp nhóm quý 4",
+     "start_date": "2026-10-12",
+     "end_date": "2026-10-12",
+     "location": "Phòng 3.1, Quận 1, Hồ Chí Minh"
+    },
+    "guest_token": "deadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef",
+    "recipient_name": "Nguyễn Thị Ánh"
+   }
+  },
+  {
+   "name": "guest_recipient_name_null",
+   "kind": "invitation_guest",
+   "data": {
+    "inviter_name": "Trần Văn Bình",
+    "event": {
+     "id": "00000000-0000-4000-8000-000000000061",
+     "name": "Họp nhóm quý 4",
+     "start_date": "2026-10-12",
+     "end_date": "2026-10-12",
+     "location": "Phòng 3.1, Quận 1, Hồ Chí Minh"
+    },
+    "guest_token": "deadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef",
+    "recipient_name": null
+   }
+  },
+  {
+   "name": "guest_blank_inviter",
+   "kind": "invitation_guest",
+   "data": {
+    "inviter_name": "   ",
+    "event": {
+     "id": "00000000-0000-4000-8000-000000000062",
+     "name": "Họp nhóm quý 4",
+     "start_date": "2026-10-12",
+     "end_date": "2026-10-12",
+     "location": "Phòng 3.1, Quận 1, Hồ Chí Minh"
+    },
+    "guest_token": "deadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef"
+   }
+  },
+  {
+   "name": "member_guest_token_set",
+   "kind": "invitation_member",
+   "data": {
+    "inviter_name": "Trần Văn Bình",
+    "recipient_name": "Nguyễn Thị Ánh",
+    "org_code": "acme-test",
+    "event": {
+     "id": "00000000-0000-4000-8000-000000000063",
+     "name": "Họp nhóm quý 4",
+     "start_date": "2026-10-12",
+     "end_date": "2026-10-12",
+     "location": "Phòng 3.1, Quận 1, Hồ Chí Minh"
+    },
+    "guest_token": "deadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef"
+   }
+  },
+  {
+   "name": "member_guest_token_null",
+   "kind": "invitation_member",
+   "data": {
+    "inviter_name": "Trần Văn Bình",
+    "recipient_name": "Nguyễn Thị Ánh",
+    "org_code": "acme-test",
+    "event": {
+     "id": "00000000-0000-4000-8000-000000000064",
+     "name": "Họp nhóm quý 4",
+     "start_date": "2026-10-12",
+     "end_date": "2026-10-12",
+     "location": "Phòng 3.1, Quận 1, Hồ Chí Minh"
+    },
+    "guest_token": null
+   }
+  },
+  {
+   "name": "member_blank_recipient",
+   "kind": "invitation_member",
+   "data": {
+    "inviter_name": "Trần Văn Bình",
+    "recipient_name": "   ",
+    "org_code": "acme-test",
+    "event": {
+     "id": "00000000-0000-4000-8000-000000000065",
+     "name": "Họp nhóm quý 4",
+     "start_date": "2026-10-12",
+     "end_date": "2026-10-12",
+     "location": "Phòng 3.1, Quận 1, Hồ Chí Minh"
     }
    }
   }

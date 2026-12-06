@@ -13,5 +13,21 @@
  "id_not_uuid": "accepted",
  "location_domain": "accepted",
  "name_with_domain": "accepted",
- "location_meeting_link": "accepted"
+ "location_meeting_link": "accepted",
+ "guest_token_uppercase": "rejected",
+ "guest_token_63": "rejected",
+ "guest_token_65": "rejected",
+ "guest_token_trailing_newline": "rejected",
+ "guest_token_trailing_space": "rejected",
+ "guest_token_63_newline": "rejected",
+ "guest_token_null": "rejected",
+ "guest_missing_token": "rejected",
+ "guest_org_code_set": "rejected",
+ "guest_org_code_null": "accepted",
+ "guest_recipient_name_set": "rejected",
+ "guest_recipient_name_null": "accepted",
+ "guest_blank_inviter": "rejected",
+ "member_guest_token_set": "rejected",
+ "member_guest_token_null": "accepted",
+ "member_blank_recipient": "rejected"
 }

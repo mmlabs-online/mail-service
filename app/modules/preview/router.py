@@ -1,9 +1,9 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request, Response
-from fastapi.exceptions import RequestValidationError
-from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic import BaseModel, ConfigDict
 
+from app.api.body import MAX_BODY_BYTES, READ_TIMEOUT_S, inline_schema, read_json_body
 from app.api.caller import Caller, get_caller
 from app.api.schemas import Locale, MailDataIn, TypeName
 from app.core.config import Settings
@@ -34,13 +34,17 @@ class PreviewResponse(BaseModel):
     openapi_extra={
         "requestBody": {
             "required": True,
-            "content": {"application/json": {"schema": PreviewRequest.model_json_schema()}},
+            "content": {"application/json": {"schema": inline_schema(PreviewRequest)}},
         }
     },
     responses={
         401: {"model": ErrorEnvelope},
         403: {"model": ErrorEnvelope},
+        411: {"model": ErrorEnvelope},
+        413: {"model": ErrorEnvelope},
+        415: {"model": ErrorEnvelope},
         422: {"model": ErrorEnvelope},
+        503: {"model": ErrorEnvelope},
     },
 )
 async def preview(
@@ -52,16 +56,9 @@ async def preview(
 
     Authentication runs before the body is read or parsed (AC4).
     """
-    try:
-        body = PreviewRequest.model_validate_json(await request.body())
-    except ValidationError as exc:
-        # Same envelope as FastAPI's own body errors; the handler keeps type/loc/msg only (R1).
-        raise RequestValidationError(
-            [
-                {**e, "loc": ("body", *e["loc"])}
-                for e in exc.errors(include_input=False, include_context=False, include_url=False)
-            ]
-        ) from None
+    body = await read_json_body(
+        request, PreviewRequest, cap=MAX_BODY_BYTES, timeout_s=READ_TIMEOUT_S
+    )
     settings: Settings = request.app.state.settings
     registry: Registry = request.app.state.registry
     rendered = compose(
