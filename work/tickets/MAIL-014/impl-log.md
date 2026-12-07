@@ -69,3 +69,10 @@ None.
 
 ### Scope self-check
 Only the workflow job, its tests and this log changed.
+
+## Follow-up after review 2
+Review nits only; `release_log.py` untouched (byte-identical).
+- `release.yml`: header comment now names `release-log-send` (the job that logs the notice); removed the unused `ok` build output and the `ok=true` write (no job reads it; `release-log-send` reads only `body`); one-line comment on the send job's `runs-on`.
+- `tests/test_release_workflow.py`: dropped the `ok` assertions; new `test_both_release_log_jobs_run_on_throwaway_runners`; `-k` and `--insecure` added to the banned curl flags; new `test_build_step_warns_on_oversized_body` (valid 100000+ char body: warning, no `body=` output, file removed); the planted-files test now puts a fake `curl` first on `PATH` and asserts it is not run.
+- Checks: `make check` exit 0, `1319 passed, 1 xfailed`; actionlint v1.7.7 rc 0.
+- Mutations on a scratch copy (removed), each caught by one test: size check removed (oversized test), `-k` added (curl hardening test), send `runs-on: self-hosted` (runner pin test).

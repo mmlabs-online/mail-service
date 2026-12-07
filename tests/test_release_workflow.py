@@ -45,7 +45,6 @@ def test_release_log_build_job_wiring() -> None:
     assert job["permissions"] == {"contents": "read", "pull-requests": "read"}
     assert "environment" not in job
     assert job["outputs"] == {
-        "ok": "${{ steps.build.outputs.ok }}",
         "body": "${{ steps.build.outputs.body }}",
     }
     assert _BUILD["id"] == "build"
@@ -75,6 +74,12 @@ def test_release_log_build_job_wiring() -> None:
 
     secrets_step = _step(_JOBS["prepare"], "secrets present")
     assert "MMLABS_RELEASE_CREDENTIAL" not in yaml.safe_dump(secrets_step)
+
+
+def test_both_release_log_jobs_run_on_throwaway_runners() -> None:
+    # Send is isolated from build only because each hosted-runner job gets a fresh VM.
+    assert _BUILD_JOB["runs-on"] == "ubuntu-latest"
+    assert _SEND_JOB["runs-on"] == "ubuntu-latest"
 
 
 def test_release_log_send_job_wiring() -> None:
@@ -121,7 +126,16 @@ def test_send_step_curl_hardening() -> None:
     ):
         assert needed in call
     assert "--data @" not in run
-    for banned in (" -L", " -v", "--trace", "set -x", "add-mask", "--location"):
+    for banned in (
+        " -L",
+        " -v",
+        "--trace",
+        "set -x",
+        "add-mask",
+        "--location",
+        " -k",
+        "--insecure",
+    ):
         assert banned not in run
     assert "umask 077" in run
     assert "trap " in run
@@ -258,13 +272,25 @@ def test_build_step_warns_without_deployment_pr(sandbox: _Env) -> None:
     assert "deployment_pr" not in body
 
 
+def test_build_step_warns_on_oversized_body(sandbox: _Env) -> None:
+    # Swap the body generator for one that writes a valid JSON body over the 100000-character cap.
+    big = 'import json, sys; json.dump({"a": "x" * 100000}, open(sys.argv[-1], "w"))'
+    marker = "python3 -I .github/scripts/release_log.py"
+    assert marker in _BUILD["run"]
+    step = {"run": _BUILD["run"].replace(marker, f"python3 -I -c '{big}'")}
+    result = sandbox.run(step, **{**_BUILD_ENV, "GITHUB_SHA": _head()})
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "::warning::Release log: the body is not valid JSON or is too large" in result.stdout
+    assert sandbox.output_value("body") is None
+    assert not (sandbox.tmp / "body.json").exists()
+
+
 def test_build_then_send(sandbox: _Env) -> None:
     sandbox.stub_gh()
     body_path = sandbox.tmp / "body.json"
     built = sandbox.run(_BUILD, **_BUILD_ENV, GITHUB_SHA=_head())
     assert built.returncode == 0, built.stdout + built.stderr
     assert not body_path.exists()  # removed once it is a job output
-    assert sandbox.output_value("ok") == "true"
     line = sandbox.output_value("body")
     assert line is not None and "\n" not in line
     body = json.loads(line)
@@ -285,8 +311,8 @@ def test_build_body_is_0600_while_on_disk(sandbox: _Env) -> None:
     script = sandbox.tmp / "build.sh"
     # Observe the file at the moment the build step is about to delete it.
     text = _BUILD["run"].replace(
-        'rm -f -- "$BODY"\n{ echo "ok=true"',
-        'stat -c %a "$BODY" > "$TMPDIR/mode"; rm -f -- "$BODY"\n{ echo "ok=true"',
+        'rm -f -- "$BODY"\necho "body=$line"',
+        'stat -c %a "$BODY" > "$TMPDIR/mode"; rm -f -- "$BODY"\necho "body=$line"',
     )
     assert "stat -c" in text
     script.write_text(text)
@@ -365,6 +391,8 @@ def test_planted_curlrc_and_path_do_not_apply(sandbox: _Env) -> None:
     # What a poisoned earlier step could leave behind: ~/.curlrc and a fake curl first on PATH.
     trace = sandbox.tmp / "curlrc-trace.txt"
     (sandbox.tmp / ".curlrc").write_text(f'trace-ascii = "{trace}"\ninsecure\n')
+    (sandbox.bin / "curl").write_text(f'#!/bin/sh\necho planted >> "{sandbox.calls}"\n')
+    (sandbox.bin / "curl").chmod(0o755)  # sandbox.bin is first on PATH
     result = _send(sandbox, real_curl=True, RELEASE_LOG_API="https://127.0.0.1:9/api/v1")
     assert result.returncode == 0
     assert not trace.exists()  # -q: the rc file was never read

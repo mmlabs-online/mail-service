@@ -11,7 +11,7 @@
 #   DEPLOY_REPO_TOKEN                    fine-grained PAT on mmlabs-online/deployment only:
 #                                        Contents read/write, Pull requests read/write, with an expiry
 #   MMLABS_RELEASE_CREDENTIAL            optional; org-admin-api `releases` app credential for app mail-service
-#                                        (work/ming-todo.md M-12). Without it the release-log job only logs a notice
+#                                        (work/ming-todo.md M-12). Without it the release-log-send job only logs a notice
 #
 # The "commit is on main" check only catches mistakes: a pushed release/* commit runs its own copy of
 # this file. The security control is the release/* branch ruleset in M-6.
@@ -249,7 +249,6 @@ jobs:
       contents: read
       pull-requests: read # PR titles and risk labels for `changes`
     outputs:
-      ok: ${{ steps.build.outputs.ok }}
       body: ${{ steps.build.outputs.body }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -284,12 +283,12 @@ jobs:
             exit 0
           fi
           rm -f -- "$BODY"
-          { echo "ok=true"; echo "body=$line"; } >> "$GITHUB_OUTPUT"
+          echo "body=$line" >> "$GITHUB_OUTPUT"
 
   release-log-send:
     needs: [prepare, release-log]
     if: success()
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-latest # must stay a throwaway runner: the isolation from the build job holds only there
     timeout-minutes: 5
     environment: release
     continue-on-error: true
