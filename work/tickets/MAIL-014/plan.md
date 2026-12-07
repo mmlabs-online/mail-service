@@ -1,4 +1,4 @@
-Status: READY
+Status: APPROVED (2026-12-07, Ming, Q83–Q85 defaults)
 
 # Plan — MAIL-014: Record each release in the org-admin-api release log
 
