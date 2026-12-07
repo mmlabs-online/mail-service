@@ -57,3 +57,4 @@ docs/spec-v1.md §7.1 (pause), §7.3, §6.2 (`/v1/status`), §8 (`ALERT_ZALO_*`)
 - 2026-12-07 — claude — IN_PROGRESS; plan approved (Q63–Q75 defaults), slice 1 only; implementer dispatched in `ticket/MAIL-005`.
 - 2026-12-07 — claude — REVIEW; slice 1 implemented (4 commits + impl-log, 1218 passed). Draft PR #25; reviewer + appsec attempt 1 running.
 - 2026-12-07 — claude — review attempt 1 REWORK (🔴 transient probe ends pause), appsec PASS; rework 1 running.
+- 2026-12-07 — claude — review attempt 2 REWORK (🔴 transient budget not reset per probe); rework 2 running (last before escalation).
