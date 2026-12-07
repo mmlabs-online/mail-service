@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| State | DONE |
+| State | MERGED |
 | Priority | P3 |
 | Size | XS |
 | Areas | api |
@@ -29,6 +29,7 @@ MAIL-004 appsec 🟢2 (`work/tickets/MAIL-004/security-review.md`); Ming 2026-12
 - [ ] Another app reusing the same key text never sees the first app's id.
 
 ## Notes / answers from Ming
+- Merge approved (2026-12-07, Ming)
 - Plan approved (2026-12-07, batch 2026-12-07-1); Q76–Q77 defaults.
 
 ## Handoff
@@ -38,3 +39,4 @@ MAIL-004 appsec 🟢2 (`work/tickets/MAIL-004/security-review.md`); Ming 2026-12
 - 2026-12-07 — claude — IN_PROGRESS; MAIL-012 merged, main merged into the branch; implementer dispatched.
 - 2026-12-07 — claude — REVIEW; 1 code commit + impl-log (1285 passed). Draft PR #29; reviewer + appsec attempt 1 running.
 - 2026-12-07 — claude — DONE; reviewer PASS, appsec PASS; 🟢 follow-ups applied. PR #29 ready; High tier, Ming merges or instructs (D19).
+- 2026-12-07 — claude — MERGED (PR #29, squash by claude under D19, ec315f8).
