@@ -178,7 +178,7 @@ Content-Type: application/json
 |---|---|
 | `202` `{ "id": "msg_…", "status": "queued" }` | accepted |
 | `200` same body | replay: same key, same body (within 24 h, same process); returns the original `{id, status}` |
-| `409 idempotency_conflict` | same key, different body (permanent: the first request with this key was accepted; do not retry with this key. `details.id` is the id of that first message, returned only to the app that owns the key; read it with `GET /v1/messages/{id}`. A `404` on that id once the status record has expired means the outcome is unknown and the mail may have been sent: do not resend blindly) |
+| `409 idempotency_conflict` | same key, different body (permanent: the first request with this key was accepted; do not retry with this key. `details.id` is the id of that first message, returned only to the app that owns the key; read it with `GET /v1/messages/{id}`. A `404` on that id once the status record has expired or been evicted (the status store is capped at 10k records, the idempotency store holds 100k keys for 24 h) means the outcome is unknown and the mail may have been sent: do not resend blindly) |
 | `411` / `413` / `415` | no `Content-Length` (chunked upload), body over 64 KiB, content type not `application/json` |
 | `401 unauthorized` | missing, unknown or revoked key |
 | `403 type_not_allowed` | type belongs to another app |
@@ -273,8 +273,9 @@ curl -sS https://mail.mmlabs.online/v1/messages \
 Send `Content-Length` and `Content-Type: application/json` (no chunked upload). A `409` is
 permanent: the first request with that key was accepted; do not retry it. Its `details.id` is
 the id of that first message (only the app that owns the key ever gets it); read it with
-`GET /v1/messages/{id}`. A `404` on that id once the status record has expired means the outcome
-is unknown: the mail may have been sent, so do not resend blindly. `503` with `Retry-After`
+`GET /v1/messages/{id}`. A `404` on that id once the status record has expired or been evicted (the status
+store is capped at 10k records, the idempotency store holds 100k keys for 24 h) means the
+outcome is unknown: the mail may have been sent, so do not resend blindly. `503` with `Retry-After`
 means retry later with the same key.
 
 ### Python (org-admin-api: a new `EmailSender` implementation)

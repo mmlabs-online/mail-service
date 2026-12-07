@@ -107,7 +107,11 @@ class IdempotencyConflictError(ConflictError):
     code = "idempotency_conflict"
 
     def __init__(self, message_id: str) -> None:
-        super().__init__("Idempotency-Key reused with a different body", details={"id": message_id})
+        super().__init__(
+            "Idempotency-Key reused with a different body",
+            details={"id": message_id},
+            headers={"Cache-Control": "no-store"},
+        )
 
 
 class LengthRequiredError(AppError):

@@ -158,6 +158,7 @@ async def test_conflict_409(env: Any, field: str) -> None:
     }[field]
     r = await _post(c, changed)
     assert r.status_code == 409
+    assert r.headers["cache-control"] == "no-store"
     assert r.json() == {
         "error": {
             "code": "idempotency_conflict",

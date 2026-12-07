@@ -31,3 +31,8 @@ None.
 ### Scope self-check
 - Could the diff be smaller? No.
 - Diff size: +78 / -19 lines (before this log).
+
+## Follow-up after review 1
+- security-review 🟢1: spec 404 wording (docs/spec-v1.md, both places) now says the status record may have "expired or been evicted" (status store cap 10k vs idempotency store 100k keys / 24 h, spaceM#100).
+- security-review 🟢2: `IdempotencyConflictError` passes `headers={"Cache-Control": "no-store"}` (app/core/errors.py); the error handler already emits `AppError.headers`. `test_conflict_409` asserts the header.
+- Mutation (scratch copy, removed afterwards): headers removed -> `test_conflict_409[*]` FAILS.
