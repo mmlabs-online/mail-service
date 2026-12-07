@@ -136,6 +136,24 @@ async def test_zalo_transport_errors_become_delivery_errors(exc_class: type[Exce
     assert info.value.exc_type == exc_class.__qualname__
 
 
+def _assert_no_secret_in_frames(err: BaseException) -> None:
+    """A traceback-with-locals renderer (Sentry, rich) would print every frame's locals."""
+    frames = 0
+    seen_client = False
+    tb = err.__traceback__
+    while tb is not None:
+        frames += 1
+        for name, value in tb.tb_frame.f_locals.items():
+            assert TOKEN not in repr(value) and CHAT not in repr(value), name
+            if isinstance(value, ZaloAlertClient):  # `self`: its attributes must be masked too
+                seen_client = True
+                for attr in vars(value).values():
+                    assert attr != TOKEN and attr != CHAT
+                    assert TOKEN not in repr(attr) and CHAT not in repr(attr)
+        tb = tb.tb_next
+    assert frames >= 1 and seen_client  # the walk reached `notify`'s frame, which holds `self`
+
+
 async def test_token_sentinel_never_leaks(
     caplog: pytest.LogCaptureFixture, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -162,6 +180,7 @@ async def test_token_sentinel_never_leaks(
         for text in (str(err), repr(err), repr(err.args)):
             assert TOKEN not in text and CHAT not in text
         assert err.__traceback__ is not None  # the leak check must see the real exception
+        _assert_no_secret_in_frames(err)
     out = capsys.readouterr()
     haystack = caplog.text + out.out + out.err
     assert "SENTINEL" not in haystack

@@ -56,3 +56,34 @@ Plan: `work/tickets/MAIL-005/plan.md` section B (B1-B5, commits 5-6), plus the t
 
 ### Scope self-check
 - Could the diff be smaller? No; each piece maps to B1-B5 or a scope addition.
+
+## Rework 1 — 2026-12-07
+Fixes for review attempt 1 (REWORK) and security-review 💭 notes.
+
+### Changes
+1. Review issue 1 / appsec 💭2: `_send_alert` (`app/delivery/dispatcher.py`) logs `exc.exc_type` when it is a string (class name or fixed token), else the class name; `http_status` as before. The 500 case has `exc_type=None`, so the line is `http_status=500 exc_type=AlertDeliveryError`.
+2. Review issue 2: `ZaloAlertClient.notify` (`app/delivery/alerts.py`) now calls `_post`, which builds the URL and payload, posts, and returns `(http_status, exc_type)`; it never raises. `notify` raises `AlertDeliveryError` from a frame holding only `self`, `alert`, `status`, `failed`. `self` holds `SecretStr`s and a custom repr; the new walk checks that.
+3. `_TokenRedactFilter.filter` (`app/main.py`): `getMessage()` is guarded; on failure `msg="log_format_error"`, `args=()`, record kept (no silent drop, no leak).
+4. Test pinning lifespan order: dispatcher `aclose` first, then the client `aclose`.
+5. `_run` failure branch resumes only if `pause.until_mono <= clock()`. In `[quota, RuntimeError]` the probe runs after the gated sleep released (clock advanced by the full pause), so the deadline has passed and the pause still ends; the existing test is unchanged and green. An internal error right after `_enter_pause` (deadline ahead) now keeps the pause (fail closed; trade-off from appsec: stuck 503 until restart if the error were deterministic with an empty queue).
+
+### Tests added
+- `test_delivery_pause.py::test_zalo_failure_kind_is_logged_and_pause_kept` (4 cases: 500, `ok:false`, ReadTimeout, ConnectError): exact `alert_failed` lines for paused and resumed, pause kept, queue runs after the probe, no `SENTINEL` in logs/stdout/stderr.
+- `test_alerts.py::_assert_no_secret_in_frames` (used by `test_token_sentinel_never_leaks`): walks `tb_frame.f_locals` for the whole traceback; asserts the `ZaloAlertClient` frame (`self`) was reached and its attributes hold no plain token/chat id.
+- `test_main.py::test_redact_filter_survives_malformed_log_call`, `test_lifespan_closes_alert_client_after_dispatcher`.
+- `test_delivery_pause.py::test_internal_error_right_after_entering_pause_keeps_it`.
+
+### Check results
+`make check` exit 0: ruff, format, `mypy --strict` clean; `1256 passed, 1 xfailed` (was 1249; +7).
+
+### Mutations (each restored)
+| Mutation | Result |
+|---|---|
+| Fix 1 reverted (`detail` ignored) | `test_zalo_failure_kind_is_logged_and_pause_kept[_zalo_not_ok]` fails (`ZaloNotOk` lost); the timeout/connect cases lose their type too |
+| Fix 2 reverted (a `url` local with the token in the raising frame) | `test_token_sentinel_never_leaks` fails |
+| Filter guard removed | `test_redact_filter_survives_malformed_log_call` fails (raises) |
+| Resume unconditional again | `test_internal_error_right_after_entering_pause_keeps_it` fails |
+| Client closed before `dispatcher.aclose` | `test_lifespan_closes_alert_client_after_dispatcher` fails |
+
+### Out-of-plan files
+None.

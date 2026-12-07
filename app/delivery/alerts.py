@@ -89,29 +89,33 @@ class ZaloAlertClient:
         return f"ZaloAlertClient(app_env={self._app_env!r})"
 
     async def notify(self, alert: Alert) -> None:
+        # The URL (token) and payload (chat id) live only in `_post`'s frame, which has returned
+        # by now: this frame, the only one in the raised error's traceback, holds neither.
+        status, failed = await self._post(alert)
+        if status is not None or failed is not None:
+            raise AlertDeliveryError(http_status=status, exc_type=failed)
+
+    async def _post(self, alert: Alert) -> tuple[int | None, str | None]:
+        """Returns `(http_status, exc_type)`; both None means delivered. Never raises."""
         url = (
             f"https://{ZALO_API_HOST}{ZALO_SEND_PATH.format(token=self._token.get_secret_value())}"
         )
         parsed = httpx.URL(url)
         if parsed.scheme != "https" or parsed.host != ZALO_API_HOST or parsed.query:
-            raise AlertDeliveryError(exc_type="InvalidAlertUrl")
+            return None, "InvalidAlertUrl"
         payload = {
             "chat_id": self._chat_id.get_secret_value(),
             "text": alert_text(alert, self._app_env),
         }
-        status: int | None = None
-        failed: str | None = None
         try:
             response = await self._http.post(url, json=payload)
-            if not response.is_success:
-                status = response.status_code
-            elif _body_says_not_ok(response):
-                failed = "ZaloNotOk"
         except Exception as exc:
-            failed = type(exc).__qualname__
+            name = type(exc).__qualname__
             del exc
-        if status is not None or failed is not None:
-            raise AlertDeliveryError(http_status=status, exc_type=failed)
+            return None, name
+        if not response.is_success:
+            return response.status_code, None
+        return None, "ZaloNotOk" if _body_says_not_ok(response) else None
 
     async def aclose(self) -> None:
         await self._http.aclose()

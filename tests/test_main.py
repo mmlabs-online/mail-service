@@ -278,6 +278,43 @@ async def test_lifespan_closes_alert_client() -> None:
     assert client.closed
 
 
+async def test_lifespan_closes_alert_client_after_dispatcher() -> None:
+    order: list[str] = []
+
+    class Recording(_ClosingClient):
+        async def aclose(self) -> None:
+            order.append("client")
+
+    app = create_app(make_settings(), transport=FakeTransport(), alert_client=Recording())
+    real_aclose = app.state.dispatcher.aclose
+
+    async def dispatcher_aclose(drain: float) -> None:
+        order.append("dispatcher")
+        await real_aclose(drain)
+
+    app.state.dispatcher.aclose = dispatcher_aclose
+    async with app.router.lifespan_context(app):
+        pass
+    assert order == ["dispatcher", "client"]
+
+
+def test_redact_filter_survives_malformed_log_call() -> None:
+    record = logging.LogRecord("httpx", logging.WARNING, "f", 1, "%s %s", ("only-one",), None)
+    assert main_module._TokenRedactFilter().filter(record) is True
+    assert record.getMessage() == "log_format_error"  # fixed text: nothing of the call is kept
+    assert record.args == ()
+    stream = io.StringIO()
+    handler = logging.StreamHandler(stream)
+    handler.addFilter(main_module._TokenRedactFilter())
+    log = logging.getLogger("httpx")
+    log.addHandler(handler)
+    try:
+        log.warning("%s %s", f"/bot{TOKEN}/x")  # must not raise into the caller
+    finally:
+        log.removeHandler(handler)
+    assert stream.getvalue() == "log_format_error\n"
+
+
 def test_create_app_builds_zalo_client_only_with_both_keys() -> None:
     from app.delivery.alerts import ZaloAlertClient
 

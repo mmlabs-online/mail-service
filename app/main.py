@@ -59,7 +59,11 @@ class _TokenRedactFilter(logging.Filter):
     """
 
     def filter(self, record: logging.LogRecord) -> bool:
-        message = record.getMessage()
+        try:
+            message = record.getMessage()
+        except Exception:  # a malformed log call must not raise into the caller
+            record.msg, record.args = "log_format_error", ()
+            return True
         if _BOT_PATH_RE.search(message):
             record.msg = _BOT_PATH_RE.sub("/bot***/", message)
             record.args = ()

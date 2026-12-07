@@ -4,15 +4,17 @@ import asyncio
 import logging
 import smtplib
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from datetime import timedelta
 from typing import Any, Literal
 
+import httpx
 import pytest
+from pydantic import SecretStr
 
 from app.core.errors import RETRY_AFTER_SECONDS
 from app.delivery import dispatcher as dispatcher_module
-from app.delivery.alerts import Alert, alert_text
+from app.delivery.alerts import Alert, ZaloAlertClient, alert_text
 from app.delivery.allowlist import RecipientNotAllowed
 from app.delivery.dispatcher import (
     Dispatcher,
@@ -324,6 +326,23 @@ async def test_internal_error_on_probe_ends_the_pause(h: Harness) -> None:
     assert d.submit(_mail("m2")) == "queued"
 
 
+async def test_internal_error_right_after_entering_pause_keeps_it(h: Harness) -> None:
+    timing = _gated(h)
+    d = h.make(FakeTransport([_fail("quota"), None]))
+
+    def boom(alert: Alert) -> None:
+        raise RuntimeError(f"internal {SENTINEL}")
+
+    d._alert = boom  # type: ignore[method-assign]  # raises inside `_enter_pause`, deadline ahead
+    _start(d, "m1")
+    await _spin(30)
+    assert h.status("m1") == "failed"
+    assert d.sending_state().kind == "paused"  # not a probe: the deadline has not passed
+    with pytest.raises(SendingPaused):
+        d.submit(_mail("m2"))
+    await timing.release()
+
+
 async def test_transient_probe_exhausted_resumes(h: Harness) -> None:
     timing = _gated(h)
     client = FakeAlertClient()
@@ -443,6 +462,68 @@ async def test_failing_alert_keeps_pause_and_worker(
     assert h.status("m1") == "sent"
     assert SENTINEL not in caplog.text
     assert all(r.exc_info is None for r in caplog.records)
+
+
+ZALO_TOKEN = "SENTINEL-TOKEN-" + "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5"
+ZALO_CHAT = "SENTINEL-CHAT"
+
+
+def _zalo_500(request: httpx.Request) -> httpx.Response:
+    return httpx.Response(500, text=f"{ZALO_CHAT} {ZALO_TOKEN}")
+
+
+def _zalo_not_ok(request: httpx.Request) -> httpx.Response:
+    return httpx.Response(200, json={"ok": False, "description": ZALO_CHAT})
+
+
+def _zalo_timeout(request: httpx.Request) -> httpx.Response:
+    raise httpx.ReadTimeout(f"{request.url} {ZALO_CHAT}")
+
+
+def _zalo_connect(request: httpx.Request) -> httpx.Response:
+    raise httpx.ConnectError(f"{request.url} {ZALO_CHAT}")
+
+
+@pytest.mark.parametrize(
+    ("handler", "fields"),
+    [
+        (_zalo_500, "http_status=500 exc_type=AlertDeliveryError"),
+        (_zalo_not_ok, "exc_type=ZaloNotOk"),
+        (_zalo_timeout, "exc_type=ReadTimeout"),
+        (_zalo_connect, "exc_type=ConnectError"),
+    ],
+)
+async def test_zalo_failure_kind_is_logged_and_pause_kept(
+    h: Harness,
+    caplog: pytest.LogCaptureFixture,
+    capsys: pytest.CaptureFixture[str],
+    handler: Callable[[httpx.Request], httpx.Response],
+    fields: str,
+) -> None:
+    timing = _gated(h)
+    zalo = ZaloAlertClient(
+        SecretStr(ZALO_TOKEN),
+        SecretStr(ZALO_CHAT),
+        "production",
+        transport=httpx.MockTransport(handler),
+    )
+    d = h.make(FakeTransport([_fail("quota"), None, None]), alert=zalo)
+    _start(d, "m1", "m2")
+    await _spin(30)
+    assert d.sending_state().kind == "paused"  # the failed alert did not touch the pause
+    assert _lines(caplog, "alert_failed") == [f"alert_failed event=paused {fields}"]
+    await timing.release()
+    await _settle(d)
+    await _spin(30)
+    assert (h.status("m1"), h.status("m2")) == ("sent", "sent")  # the queue still ran
+    assert d.sending_state().kind == "ok"
+    assert _lines(caplog, "alert_failed") == [
+        f"alert_failed event=paused {fields}",
+        f"alert_failed event=resumed {fields}",
+    ]
+    out = capsys.readouterr()
+    assert "SENTINEL" not in caplog.text + out.out + out.err
+    await zalo.aclose()
 
 
 async def test_hanging_alert_does_not_block_worker_or_shutdown(h: Harness) -> None:

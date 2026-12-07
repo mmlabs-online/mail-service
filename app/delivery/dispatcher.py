@@ -320,7 +320,10 @@ class Dispatcher:
                 self._queue.task_done()
             if failure is not None:
                 with contextlib.suppress(Exception):  # bookkeeping must not end the loop
-                    self._resume()  # a final outcome (Q65): it ends a probe's pause
+                    pause = self._pause
+                    if pause is not None and pause.until_mono <= self._clock():
+                        self._resume()  # a final outcome (Q65) ends a probe's pause; an error
+                        # right after entering a pause (deadline ahead) keeps it (fail closed)
                     record = self._status.get(mail.id)
                     if record is not None and record.status == "queued":
                         self._status.update(mail.id, status="failed", last_error_kind="internal")
@@ -433,6 +436,9 @@ class Dispatcher:
                     await client.notify(alert)
             except Exception as exc:
                 name = type(exc).__qualname__
+                detail = getattr(exc, "exc_type", None)  # `AlertDeliveryError`: a class name or
+                if isinstance(detail, str):  # fixed token, never text from the response (R1)
+                    name = detail
                 raw = getattr(exc, "http_status", None)
                 status = raw if isinstance(raw, int) else None
                 del exc
