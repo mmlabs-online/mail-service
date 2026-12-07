@@ -18,7 +18,7 @@
 - Updated expectations: test_preview_api, test_calechip_types, test_calechip_invitations (also model-level `extra_forbidden` at `("guest_token",)`), test_simap_device_assign
 
 ### Checks (actual output summary)
-- `make check` exit=0 before each commit; final: 1280 passed, 1 xfailed (baseline 1262 + 1 xfailed before the matrix file; +27 new tests overall vs. origin/main state)
+- `make check` exit=0 before each commit; final: 1280 passed, 1 xfailed; 23 new tests (3 + 1 + 1 + 18)
 - build: not run (no Dockerfile change)
 
 ### Mutations (each reverted; all fail a test)
