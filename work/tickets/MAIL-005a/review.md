@@ -97,3 +97,73 @@ From plan "Ming verification after merge" (not verified by the reviewer):
 ### Follow-ups (out of scope)
 - A header-based token, if Zalo supports one, would remove the URL-leak class entirely (appsec; part of M-3).
 - Egress allowlisting at deploy level: a deployment-repo ticket (R8).
+
+## Attempt 2 — 2026-12-07
+Verdict: REWORK
+
+Reviewed head `89dc8ca` (rework 1). Fixes 1–4 are correct, and each is pinned by a test that I saw fail under mutation. Fix 5 re-opens the stuck-503 state that this ticket exists to remove (Issue 1).
+
+### Checks (run by reviewer)
+- `make check` — exit 0: ruff clean, `120 files already formatted`, mypy `Success: no issues found in 51 source files`, `1256 passed, 1 xfailed`. Matches impl-log.
+- `docker build .` — not run locally. CI `docker` = success on `89dc8ca`.
+- CI on head `89dc8ca`: `check` success, `docker` success, `tier` success. PR #26 is a draft, mergeable.
+
+### Mutations re-run (each restored; `git status` clean afterwards)
+| Mutation | Result |
+|---|---|
+| `dispatcher.py:439-441` exc_type override removed | `test_zalo_failure_kind_is_logged_and_pause_kept[_zalo_not_ok]` fails (the 500 case still passes, as expected: `exc_type=None` there) |
+| a token local added to `notify`'s frame (`alerts.py:94`) | `test_token_sentinel_never_leaks` fails in `_assert_no_secret_in_frames` |
+| `main.py:62-66` getMessage guard removed | `test_redact_filter_survives_malformed_log_call` fails |
+| lifespan closes the client before `dispatcher.aclose` | `test_lifespan_closes_alert_client_after_dispatcher` fails |
+| `_run` resume made unconditional again | only `test_internal_error_right_after_entering_pause_keeps_it` fails (it fails at `status == "failed"`, see Issue 1 part b) |
+
+### Acceptance criteria
+- [x] A pause sends exactly one alert and a resume sends one, with the fixed text — unchanged from attempt 1; green.
+- [x] A Zalo failure (timeout, non-2xx, `ok: false`) logs `alert_failed` and never changes the pause or crashes the worker — evidence: `test_delivery_pause.py:487-526` drives a real `ZaloAlertClient` on `httpx.MockTransport` through the dispatcher. It covers 500, `ok:false`, ReadTimeout and ConnectError, checks the exact `alert_failed` lines for paused and resumed, checks that the pause is kept and the queue still runs, and checks for no `SENTINEL`. `dispatcher.py:439-441` reads only `AlertDeliveryError.exc_type`, which is a class name or a fixed token, so R1 holds.
+- [x] No log record, exception or `repr` contains the token or chat id — evidence: `alerts.py:91-118`. The URL, payload and response live only in `_post`, which never raises; `notify` raises from a frame holding `self`, `alert`, `status` and `failed`. `test_alerts.py:139-154` walks every traceback frame's locals and requires that it reached the `ZaloAlertClient` frame, so the test cannot pass vacuously. The mutation above shows it is meaningful. The residual raises inside `_post` before `try` are `httpx.URL(...)` → `InvalidURL` on control characters, and `alert_text`. Both are unreachable, because the settings validator restricts the token charset (`config.py:54-60`).
+- [ ] A probe that raises an internal exception ends the pause (no stuck 503) — the probe case passes (`test_internal_error_on_probe_ends_the_pause`). But fix 5 brings back a stuck 503 for an error raised while the deadline is still ahead. See Issue 1.
+- [x] Unset keys outside production log `alert_skipped reason=not_configured` once — unchanged; green.
+
+### Issues
+#### Issue 1 — 🔴 blocker — fix 5 brings back the stuck-503-until-restart state
+- **Where**: `app/delivery/dispatcher.py:321-332` (the `_run` failure branch); test `tests/test_delivery_pause.py:329-343`.
+- **Expected**: ticket AC "A probe that raises an internal exception ends the pause (**no stuck 503**)". The ticket's prescribed fix is "`self._resume()` first inside the `contextlib.suppress(Exception)` block". Review attempt 1 💭5 accepted the fail-open edge.
+- **Actual**: if `_process` raises while `pause.until_mono > clock()` (a raise inside `_enter_pause` after the pause is set, by `_log` or `_alert`, on a first pause or on a repeat that just extended the deadline), the pause is kept. Nothing then ends it:
+  - The worker is parked on `self._queue.get()`. No timer or task re-checks the deadline. Only `_process` (the next probe) and `_resume` clear `_pause`.
+  - `submit` (`dispatcher.py:168-169`) raises `SendingPaused` whenever `_pause is not None`, so no new mail can enter the queue to become the probe.
+  - After the deadline, `_remaining` (`:134-138`) returns `RETRY_AFTER_SECONDS`, and `sending_state` (`:146-150`) reports `paused` with `paused_until = now + 30 s`. That is a rolling "try again in 30 s" that never comes true.
+  - `/health/ready` stays 200 degraded, so nothing restarts the process. The trigger is `_alert` raising, so the `paused` alert itself may never have reached Ming: this is a silent total outage.
+  - I reproduced it with a throwaway test (deleted afterwards). It used the setup of `test_internal_error_right_after_entering_pause_keeps_it`, then advanced the clock by 10 h with an empty queue. Result: `sending_state()` = `paused, retry_after=30`, and `submit("m2")` still raised `SendingPaused`.
+  - The stuck state therefore happens only when the queue is empty at the error. When other mail is queued, the next mail waits out the deadline as the probe and ends the pause.
+- **Decision (safer default)**: go back to the unconditional resume. A false resume corrects itself: the next send that hits quota or auth re-enters the pause and alerts again. It is bounded by pacing and `QUEUE_MAX`, and each affected mail ends in a visible `failed` status. A stuck pause is unbounded, needs an operator restart and may be silent. Both edges are unreachable with today's code, so choose the one whose failure recovers without Ming.
+- **Part b (found while checking the revert)**: the attempt-1 shape is not safe either. `_resume()` and the bookkeeping share one `suppress` block. When `_resume` raises (its `self._alert(...)` at `:417`, which is the very failure that triggers this edge), the `failed` status update and the `mail_failed` log are skipped, and the mail stays `queued` forever. With the unconditional resume, the existing test fails at `assert h.status("m1") == "failed"` (actual `queued`).
+- **Fix instruction** (I verified it in a scratch edit, then reverted it: `make check` exit 0, `1256 passed, 1 xfailed`):
+  1. `app/delivery/dispatcher.py:322-326`: replace the conditional with two separate blocks:
+     ```python
+     if failure is not None:
+         with contextlib.suppress(Exception):  # a final outcome (Q65) ends the pause
+             self._resume()
+         with contextlib.suppress(Exception):  # bookkeeping must not end the loop
+             record = self._status.get(mail.id)
+             ...  # unchanged: status update + mail_failed log
+     ```
+  2. `tests/test_delivery_pause.py:329-343`: rename to `test_internal_error_right_after_entering_pause_ends_it`. Keep the setup (`_alert` raising), keep `assert h.status("m1") == "failed"`, and replace the `paused` / `SendingPaused` asserts with `assert d.sending_state().kind == "ok"` and `assert d.submit(_mail("m2")) == "queued"`. This also pins part b: putting `_resume` back into the shared block makes the status assert fail.
+  3. impl-log: record the decision (unconditional resume, appsec 💭1 trade-off accepted as fail-open) and the mutation results.
+
+### Rules (CLAUDE.md)
+- R1: fixed. `alert_failed` carries only `http_status` and a class name or fixed token (`dispatcher.py:439-441`). No token or chat id is held in any raised frame (`alerts.py:91-118`). The filter fallback text is fixed (`main.py:62-66`).
+- R8: the rework touches only files already in the plan or accepted in attempt 1. No out-of-plan files.
+- No other violations found.
+
+### Blockers from review agents
+None (`security-review.md` attempt 1: PASS; 💭1 is the trade-off decided in Issue 1, 💭2 and 💭3 are fixed by rework 1).
+
+### Nits (do not block)
+- 💭1 `app/delivery/dispatcher.py:439-441`: the 500 case logs `exc_type=AlertDeliveryError` next to `http_status=500`. That is accurate but redundant. It is acceptable as is.
+- Attempt-1 nits 💭3 (bounded `asyncio.wait` comment) and 💭4 (`del exc`) remain open. Both are optional.
+
+### Ming verification after merge
+Unchanged from attempt 1: M-3 (Zalo host, path and payload against the official docs; direct egress; production env keys; token charset) and the restart on `/health/live` only.
+
+### Follow-ups (out of scope)
+- Fail closed without getting stuck: on an internal error while the deadline is ahead, the worker could wait out the deadline and then resume, or `_run` could re-check the deadline when the queue is empty. This keeps appsec 💭1's fail-closed intent and still guarantees the pause ends. It is new behaviour in a High path, so it needs its own ticket if Ming wants it.
