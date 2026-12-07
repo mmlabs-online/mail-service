@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| State | BACKLOG |
+| State | IN_PROGRESS |
 | Priority | P1 |
 | Size | S |
 | Areas | api, security |
@@ -11,7 +11,7 @@
 | Needs Ming | M-3 (before P5, not before build) |
 | Attempts | 0 |
 | Created | 2026-12-07 |
-| Claimed by | — |
+| Claimed by | claude@2026-12-07T01:55:00Z |
 | PR | — |
 
 ## Goal
@@ -42,3 +42,4 @@ MAIL-005 plan, section "B. Slice 2" (commits 5–6), on branch `ticket/MAIL-005`
 ## Handoff
 - 2026-12-07 — claude — BACKLOG; starts after MAIL-005 merges.
 - 2026-12-07 — claude — scope extended with the MAIL-005 review-3 stuck-pause 🟡 and appsec 💭3 (alert-cancel timeout).
+- 2026-12-07 — claude — IN_PROGRESS; MAIL-005 merged. Plan = MAIL-005 plan section B (approved) plus the scope additions above; implementer dispatched in `ticket/MAIL-005a`.
