@@ -1,0 +1,99 @@
+## Attempt 1 — 2026-12-07
+Verdict: REWORK
+
+Reviewed head `788524e` (plus `48aee61` security review, no code). Diff `origin/main...HEAD`: 10 files, +561/-7.
+
+### Checks (run by reviewer)
+- `make check` — exit 0: ruff clean, format clean, `mypy --strict` clean, pytest `1249 passed, 1 xfailed in 26.09s` (matches impl-log).
+- `docker build .` — not run locally (no Docker/dependency change); CI on head `788524e`: `check` success, `docker` success, `tier` success. PR #26 is a draft.
+
+### Mutations (run by reviewer on a copy of the tree; each restored)
+| Mutation | Result |
+|---|---|
+| `raise_for_status()` instead of the `is_success` check | caught: `test_zalo_no_redirect_follow` (status 302 lost) |
+| `raise AlertDeliveryError(...) from None` inside `except` (`__context__` chained) | caught: `test_token_sentinel_never_leaks` |
+| `str(exc)` as `exc_type` | caught: `test_zalo_transport_errors_become_delivery_errors` |
+| Store the full URL on `self` | caught: `test_token_not_stored_on_client` |
+| Store `token.get_secret_value()` on `self` | caught: `test_token_not_stored_on_client` |
+| Drop the query guard | caught: `test_url_with_query_is_refused` |
+| `{"ok": false}` ignored | caught: `test_zalo_http_errors[ZaloNotOk]` |
+| Chat id as a query parameter | caught: `test_zalo_request_shape` |
+| `build_alert_client` with one key | caught: `test_build_alert_client_none_without_settings` |
+| Timeout 30 s | caught: `test_client_settings` |
+| Validator `search` instead of `fullmatch` / no length bound / message echoes value | caught: `test_bad_token_charset_refused` |
+| Redaction regex `/bot\w+/` | caught: `test_httpx_loggers_quiet_and_redacted` |
+| `httpcore` level not set | caught: `test_httpx_loggers_quiet_and_redacted` |
+| Handler filter removed | caught: `test_app_handler_redacts_bot_path` |
+| Lifespan does not close the client | caught: `test_lifespan_closes_alert_client` |
+| `create_app` never builds the client | caught: `test_create_app_builds_zalo_client_only_with_both_keys` |
+| No `_resume()` in the `_run` failure branch | caught: `test_internal_error_on_probe_ends_the_pause` |
+| `gather` back in `_cancel_alerts` | caught: `test_alert_that_swallows_cancel_does_not_hang_shutdown` hangs (killed by timeout) |
+| `__repr__` override removed | survives. Equivalent: the default `object` repr shows no secret. |
+| Client closed **before** `dispatcher.aclose` | survives (see Nit 2) |
+
+### Acceptance criteria
+Ticket:
+- [x] A pause sends exactly one alert and a resume sends one, with the fixed text — evidence: `test_zalo_request_shape` (body `{"chat_id", "text": alert_text(...)}`); dispatcher one-per-outage tests from MAIL-005 unchanged and green.
+- [ ] A Zalo failure (timeout, non-2xx, `ok: false`) logs `alert_failed` and never changes the pause — partially met. The pause is kept and the worker survives. But the failure kind is never logged, and the plan's dispatcher-level check is missing. See Issue 1.
+- [x] No log record, exception or `repr` contains the token or chat id; a test covers the httpx log path — evidence: `test_token_sentinel_never_leaks`, `test_httpx_log_path_never_leaks`, `test_token_not_stored_on_client`, `test_alert_settings_hidden`, plus the mutations above. Child loggers (`httpcore.connection`, `.http11`, …) inherit WARNING. I grepped installed `httpx`/`httpcore`: they log only at INFO/DEBUG, so nothing logs the URL at WARNING or above. Residual: traceback frame locals, see Issue 2.
+- [x] A probe that raises an internal exception ends the pause — evidence: `test_internal_error_on_probe_ends_the_pause`. I saw it fail with the `_resume()` line removed.
+- [x] Unset keys outside production log `alert_skipped reason=not_configured` once — evidence: `test_alert_skipped_logged_once_without_client` (MAIL-005); `build_alert_client` returns `None` (`test_build_alert_client_none_without_settings`, `test_create_app_builds_zalo_client_only_with_both_keys`).
+
+Plan verification table, [S2] rows:
+- Row 5 [S2] (`test_zalo_http_errors_are_swallowed`: "the dispatcher logs `alert_failed event= http_status= exc_type=` and keeps the pause") — FAILED, see Issue 1.
+- Row 9 [S2] (token never leaks) — met; evidence as above.
+- Scope additions: stuck-pause fix and test (MAIL-005 review 3 🟡): met. Bounded alert cancel (appsec 💭3): met (`dispatcher.py:276-282`, test above).
+
+### Issues
+#### Issue 1 — 🔴 blocker — plan AC5 [S2] not met: the Zalo failure kind never reaches the log
+- **Where**: `app/delivery/dispatcher.py:435-436` (`_send_alert`); `tests/test_alerts.py:114` (`test_zalo_http_errors`).
+- **Expected**: plan B1 has the client raise `AlertDeliveryError(http_status=..., exc_type=name)`. Plan AC5 [S2] says the dispatcher then logs `alert_failed event= http_status= exc_type=` and keeps the pause, for 500, `ok: false`, timeout and connect error.
+- **Actual**: the dispatcher logs `type(exc).__qualname__`, so every Zalo failure is `alert_failed event=paused exc_type=AlertDeliveryError`. I reproduced this with a real `ZaloAlertClient` and a `ReadTimeout` MockTransport. `AlertDeliveryError.exc_type` (`ReadTimeout`, `ConnectError`, `ZaloNotOk`, `InvalidAlertUrl`) is dead data. This is exactly the signal Ming needs for M-3 (unverified host, Q73; direct egress, Q71). Without it he cannot tell "host unreachable" from "wrong chat id". No test drives a Zalo failure through the dispatcher. impl-log deviation 1 says no dispatcher change was needed, which is not true for the plan's log line. Appsec raised the same as 💭2.
+- **Fix instruction**:
+  1. In `_send_alert`, after `name = type(exc).__qualname__`, add:
+     ```python
+     detail = getattr(exc, "exc_type", None)
+     if isinstance(detail, str):
+         name = detail
+     ```
+     The value is a class name or a fixed token, so it is safe (R1). Keep `http_status` as it is.
+  2. Add a test (`test_delivery_pause.py` or `test_alerts.py`): a dispatcher with a real `ZaloAlertClient` on `httpx.MockTransport`, parametrized over 500 / `{"ok": false}` / `ReadTimeout` / `ConnectError`. Assert:
+     - the exact `alert_failed` line (`http_status=500` / `exc_type=ZaloNotOk` / `exc_type=ReadTimeout` / `exc_type=ConnectError`);
+     - `sending_state().kind == "paused"` after the failed paused-alert;
+     - the queue is still processed after the probe;
+     - no `SENTINEL` in the logs.
+  3. Update `test_log_keys_whitelist`/sentinel scenarios if the new values need it.
+
+#### Issue 2 — 🟡 should-fix — the token stays reachable from the raised exception's traceback
+- **Where**: `app/delivery/alerts.py:91-114` (`ZaloAlertClient.notify`).
+- **Expected**: plan Rules R1: "The token is never … in an exception."
+- **Actual**: `AlertDeliveryError.__traceback__.tb_frame.f_locals` holds `url` (token in the path), `parsed`, `payload` (chat id) and, on a non-2xx, `response` (whose `request.url` holds the token). I checked this with a script. Today the dispatcher drops `exc` and `_SafeFormatter` prints the type only, so nothing leaks. But any future traceback-with-locals renderer (Sentry, `rich`, `logging.exception` under another formatter) would print the token.
+- **Fix instruction**: before the final `raise AlertDeliveryError(...)` (and the `InvalidAlertUrl` raise), drop the secrets from the frame. Either `del url, parsed, payload` plus `response = None`, or move the URL build and post into a helper that returns `(status, failed)`, so its frame is gone when `notify` raises. Extend `test_token_sentinel_never_leaks`: walk `err.__traceback__` and assert that no `repr` of any frame's local holds `TOKEN` or `CHAT`.
+
+### Rules (CLAUDE.md)
+- R1: no violation in emitted output (see Issue 2 for the latent one).
+- R5: tests use `MockTransport` only; the `real_network_calls` guard still applies.
+- R6: no new env names; `hide_input_in_errors=True` (`config.py:25`); the validator message names the key only (`config.py:59`); the production gate is unchanged (`test_production_gate_still_requires_alert_keys`).
+- R8: the scope is within plan B plus the two ticket additions. `tests/conftest.py` (fake token lengthened) is outside the plan's file list. It is justified in impl-log "Out-of-plan files" (forced by the Q72b length rule), Low tier and test-only: accepted.
+
+### Blockers from review agents
+None (`security-review.md` attempt 1: PASS; its 💭2 is the same as Issue 1 here).
+
+### Nits (do not block)
+- 💭1 `app/main.py:61-62`: `_TokenRedactFilter.filter` calls `record.getMessage()` unguarded. A malformed log call then raises into the caller instead of going to `handleError` (appsec 💭3). Wrap it in `try/except Exception: return False`.
+- 💭2 `app/main.py:111-116`: no test pins "close the client **after** `dispatcher.aclose`" (the mutation survives). A test with a client whose `aclose` records the dispatcher state (or the call order) would pin it.
+- 💭3 `app/delivery/dispatcher.py:276-282`: consequences of `asyncio.wait(timeout=1.0)`:
+  - A cancel-swallowing task is left running, un-awaited, and the lifespan then closes the httpx client under it. Its next `post` fails and is logged as `alert_failed` (harmless).
+  - At process exit, `asyncio.run` cancels and gathers every remaining task. A task that truly swallows cancels forever would still hang the exit, so the bound protects the lifespan step only.
+  - The real client honours cancellation (httpx, 5 s timeout, `ALERT_TIMEOUT_SECONDS=10` outer bound), so there is no practical leak or "Task was destroyed but it is pending" warning. Accepted as is. Optionally say this in the comment.
+- 💭4 `app/delivery/alerts.py:112`: `del exc` is redundant, because Python unbinds `exc` at the end of the `except` block. Harmless; keep it if you prefer it as documentation.
+- 💭5 `app/delivery/dispatcher.py:322-323`: the fail-open edge of `_resume()` on an internal error after a fresh `_enter_pause` (appsec 💭1). It is not reachable today; accepted per review attempt 3.
+
+### Ming verification after merge
+From plan "Ming verification after merge" (not verified by the reviewer):
+1. M-3 (before P5): verify `ZALO_API_HOST`/`ZALO_SEND_PATH`/payload against the official Zalo Bot docs (Q73). Allow direct outbound HTTPS to the host, with no proxy (`trust_env=False`, Q71). Set `ALERT_ZALO_BOT_TOKEN`/`ALERT_ZALO_CHAT_ID` in the production env. Confirm the token passes `[A-Za-z0-9:_-]{20,200}`.
+2. Deployment health check: restart on `/health/live` only (ming-todo).
+
+### Follow-ups (out of scope)
+- A header-based token, if Zalo supports one, would remove the URL-leak class entirely (appsec; part of M-3).
+- Egress allowlisting at deploy level: a deployment-repo ticket (R8).
