@@ -303,6 +303,27 @@ async def test_suppressed_probe_resumes(h: Harness) -> None:
     assert client.events == ["paused:quota", "resumed:quota"]
 
 
+async def test_internal_error_on_probe_ends_the_pause(h: Harness) -> None:
+    timing = _gated(h)
+    client = FakeAlertClient()
+
+    def boom() -> None:
+        raise RuntimeError(f"internal {SENTINEL}")
+
+    d = h.make(FakeTransport([_fail("quota"), boom]), alert=client)
+    _start(d, "m1")
+    await _spin(30)
+    await timing.release()
+    await _settle(d)
+    await _spin()
+    record = h.store.get("m1")
+    assert record is not None
+    assert (record.status, record.last_error_kind) == ("failed", "internal")
+    assert d.sending_state().kind == "ok"
+    assert client.events == ["paused:quota", "resumed:quota"]
+    assert d.submit(_mail("m2")) == "queued"
+
+
 async def test_transient_probe_exhausted_resumes(h: Harness) -> None:
     timing = _gated(h)
     client = FakeAlertClient()
@@ -438,6 +459,33 @@ async def test_hanging_alert_does_not_block_worker_or_shutdown(h: Harness) -> No
     await asyncio.wait_for(d.aclose(0), 1)
     assert all(t.done() for t in tasks)
     assert not d._alert_tasks
+
+
+async def test_alert_that_swallows_cancel_does_not_hang_shutdown(
+    h: Harness, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(dispatcher_module, "ALERT_CANCEL_SECONDS", 0.05)
+    stop = asyncio.Event()
+
+    class Stubborn(FakeAlertClient):
+        async def notify(self, alert: Alert) -> None:
+            while not stop.is_set():
+                try:
+                    await stop.wait()
+                except asyncio.CancelledError:  # swallowed on purpose
+                    await asyncio.sleep(0.01)
+
+    timing = _gated(h)
+    d = h.make(FakeTransport([_fail("quota"), None]), alert=Stubborn())
+    _start(d, "m1")
+    await _spin(30)
+    await timing.release()
+    await _settle(d)
+    started = time.monotonic()
+    await asyncio.wait_for(d.aclose(0), 2)
+    assert time.monotonic() - started < 1
+    stop.set()
+    await _spin(30)
 
 
 async def test_alert_timeout_is_logged(

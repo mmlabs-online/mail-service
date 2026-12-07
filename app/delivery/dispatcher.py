@@ -41,6 +41,7 @@ MAX_MESSAGE_BYTES = 512 * 1024
 SHUTDOWN_DRAIN_SECONDS = 5.0
 PAUSE_SECONDS = 3600.0
 ALERT_TIMEOUT_SECONDS = 10.0
+ALERT_CANCEL_SECONDS = 1.0  # shutdown waits this long for cancelled alert tasks
 _RANK = {"high": 0, "normal": 1}
 
 
@@ -276,7 +277,9 @@ class Dispatcher:
         tasks = list(self._alert_tasks)
         for task in tasks:
             task.cancel()
-        await asyncio.gather(*tasks, return_exceptions=True)
+        if tasks:
+            # `wait`, not `gather`: a client that swallows the cancel must not hang shutdown
+            await asyncio.wait(tasks, timeout=ALERT_CANCEL_SECONDS)
 
     def _drop_all(self, in_flight_id: str | None) -> None:
         dropped = 0
@@ -317,6 +320,7 @@ class Dispatcher:
                 self._queue.task_done()
             if failure is not None:
                 with contextlib.suppress(Exception):  # bookkeeping must not end the loop
+                    self._resume()  # a final outcome (Q65): it ends a probe's pause
                     record = self._status.get(mail.id)
                     if record is not None and record.status == "queued":
                         self._status.update(mail.id, status="failed", last_error_kind="internal")
