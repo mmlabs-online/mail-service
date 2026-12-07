@@ -95,3 +95,15 @@ def test_rendered_mail_repr_hides_content(example_registry: Registry) -> None:
     r = _c(example_registry, {**GOOD, "note": SENTINEL})
     assert SENTINEL in r.html
     assert SENTINEL not in repr(r)
+
+
+def test_extra_keys_one_detail_per_container(example_registry: Registry) -> None:
+    with pytest.raises(InvalidDataError) as exc:
+        _c(example_registry, {**GOOD, "x1": 1, "x2": 2})
+    assert exc.value.details == [{"field": "data", "reason": "extra_forbidden"}]
+    bad = {**GOOD, "x1": 1, "recipient_name": 5, "x2": 2}
+    with pytest.raises(InvalidDataError) as exc2:
+        _c(example_registry, bad)
+    fields = [(d["field"], d["reason"]) for d in exc2.value.details]
+    assert fields.count(("data", "extra_forbidden")) == 1
+    assert ("data.recipient_name", "string_type") in fields

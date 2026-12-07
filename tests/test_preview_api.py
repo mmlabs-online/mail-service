@@ -176,7 +176,8 @@ async def test_preview_wrong_shape_loc_starts_with_body(example_registry: Regist
     details = r.json()["error"]["details"]
     assert details
     assert all(item["loc"][0] == "body" for item in details)
-    assert ["body", "evil"] in [item["loc"] for item in details]
+    assert ["body"] in [item["loc"] for item in details]
+    assert "evil" not in r.text
 
 
 async def test_preview_request_body_in_openapi(example_registry: Registry) -> None:

@@ -248,10 +248,21 @@ async def test_malformed_json_422_validation_error_loc_body() -> None:
         bad = await c.post("/item", content=b'{"name": 1}', headers=JSON)
         junk = await c.post("/item", content=b"not json", headers=JSON)
         extra = await c.post("/item", content=b'{"name":"a","x":1}', headers=JSON)
+    assert extra.json()["error"]["details"] == [
+        {"type": "extra_forbidden", "loc": ["body"], "msg": "Extra inputs are not permitted"}
+    ]
     for r in (bad, junk, extra):
         error = _assert_envelope(r, 422, "validation_error")
         assert all(d["loc"][0] == "body" for d in error["details"])
         assert all(set(d) == {"type", "loc", "msg"} for d in error["details"])
+
+
+async def test_extra_keys_deduped() -> None:
+    async with _client() as c:
+        r = await c.post("/item", content=b'{"name":"a","x":1,"y":2}', headers=JSON)
+    assert r.json()["error"]["details"] == [
+        {"type": "extra_forbidden", "loc": ["body"], "msg": "Extra inputs are not permitted"}
+    ]
 
 
 async def test_errors_echo_nothing(caplog: pytest.LogCaptureFixture) -> None:
