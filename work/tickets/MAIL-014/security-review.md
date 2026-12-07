@@ -124,3 +124,103 @@ ticket because Ming approved Q83 on the premise that it holds.
   in `/tmp`, which the trap handles.
 
 Probes ran on a scratch worktree with fake credentials, which was removed afterwards. No tags were created or pushed.
+
+## Attempt 2
+
+Scope: rework 1, commit `e2ab62f` (`.github/workflows/release.yml`, `tests/test_release_workflow.py`, `impl-log.md`
+"Rework 1"); `work/ming-todo.md` M-12 on `origin/main` (`97f76b5`). The probes ran on a scratch copy in the
+scratchpad, with a fake credential, a hostile `gh` stub and the real `/usr/bin/curl`. The copy was removed
+afterwards. No tags were created or pushed.
+
+**Verdict: PASS — no 🔴, no 🟡.** Attempt 1's 🟡 1 is fixed by real isolation, not just hardening. 🟡 2, 🟡 3,
+💭 4 and 💭 5 are fixed. Three new 💭 notes follow; none blocks the merge.
+
+### Re-probe: can the build job influence the send job?
+- **Separate runner:** both jobs are `runs-on: ubuntu-latest` (:245, :292). On a GitHub-hosted runner each job gets
+  a fresh VM, so `~/.curlrc`, `GITHUB_PATH`, `GITHUB_ENV`/`BASH_ENV`, `/tmp` and background processes from
+  `release-log` cannot reach `release-log-send`. Neither job uses `actions/cache`, `upload-artifact` or
+  `download-artifact`, and the send job uses no `uses:` actions, so there is no shared tool cache either.
+  `/usr/bin/curl -q` and `/usr/bin/mktemp` (:324, :327) remain as defence in depth. For the self-hosted caveat, see
+  💭 7.
+- **Only data crosses:** the send job reads `needs.release-log.outputs.body` only through `env: BODY_JSON` (:302).
+  - No `run:` block in the file contains `${{ }}`; checked by parsing the YAML. `needs` outputs therefore never become
+    script text.
+  - The value is written with the `printf '%s'` builtin into a 0600 temp file and sent with `--data-binary`. It is
+    never echoed, `eval`ed or expanded as a pattern.
+  - The `ok` output is unused (💭 9).
+- **`GITHUB_OUTPUT` injection (probed):** a `gh` stub returned PR titles containing `\n`, `\r\n`, `body<<EOF`,
+  `ok=false`, U+2028, U+0085, NUL, `::add-mask::` and `${{ secrets.X }}`, plus a label `risk:low\nfoo=bar`.
+  - `GITHUB_OUTPUT` received exactly two lines, `ok=true` and `body={…}`.
+  - A runner-style parser found only the keys `ok` and `body`. In both lines the `=` comes before any `<<`, so neither
+    was read as a heredoc.
+  - The body contained no raw CR, LF, U+2028, U+0085 or NUL. The script strips control characters in titles, and
+    `json.dumps` escapes the rest with `ensure_ascii`.
+  - Whoever could change what the build job writes to `GITHUB_OUTPUT` (repo code on a `release/*` commit) already
+    controls the workflow file. The M-6 (a) ruleset therefore remains the control, as the comment at :241-242 says.
+- **Oversized output (probed):** a 200 KB body produced the warning "not valid JSON or is too large", no output and
+  exit 0 (:280-285). The 100000-character cap is below Linux `MAX_ARG_STRLEN` (131072), so `BODY_JSON` cannot break
+  `execve`. It is also far below the 1 MB job-output limit.
+- **Body file:** it is created under `umask 077`, deleted on every path, and gone before the job ends (probe:
+  `ls` showed no file).
+
+### Does the send job leak the credential?
+- **Guards:** the "empty", "no body", "bad tag" and CR/LF/space checks (:306-321) print only fixed text and `$TAG`.
+  - Probe: a credential `…\r\nX-Evil: 1` and a credential containing a space each gave one warning line, with no
+    credential text and no curl call.
+- **curl errors and retries (real curl, fake key `mmak_FAKE_SENTINEL_x`):**
+  - Tested against connection refused, DNS failure (4 attempts) and a silent listener (4 timeouts with `--retry 3`).
+  - stderr held only `curl: (7|6|28) …host/port…` and stdout only the `HTTP 000` warning. `grep SENTINEL` over both
+    found 0 matches.
+  - `-sS` prints no retry banner, and no request header is ever printed.
+  - The worst case is 4 × 15 s plus backoff, under the 5-minute timeout.
+- **argv and log display:** the credential reaches curl only as `-H @file`, and the header file is written by the
+  `printf` builtin. GitHub masks the Environment secret in the step's env display.
+- **Permissions:** `permissions: {}` (:296) gives the send job no `GITHUB_TOKEN` scopes. It has no checkout and no
+  `GH_TOKEN`.
+
+### Visibility of the body output
+- **Where it is visible:** job outputs have no REST endpoint, but the step header in the send-job log shows
+  `BODY_JSON` in full. Anyone with read access to the repository can see it there.
+- **Content:** the git SHA, the image name and digest, the deployment PR URL, and per PR the URL, title and risk.
+  There are no authors, logins, emails or user IDs (`release_log.py` has no such fields; checked with grep). The same
+  facts are already in git history and on the admin-pan Releases screen. **No PII.**
+
+### Attempt 1 findings: status
+- 🟡 1 → **fixed** (:233-242, :289-335). The separate job has a fresh runner, no checkout, `permissions: {}` and
+  Environment `release`. The build job dropped `environment: release`, so it no longer sees any `release` secret. The
+  comment states the isolation correctly and keeps the M-6 caveat. Tests pin the wiring and `-q`, and run a planted
+  `~/.curlrc` plus `PATH` with a control run.
+- 🟡 2 → **fixed.**
+  - "or as repository secret(s)" was removed at :9, :86 and :235 (the latter two by the old line numbers).
+  - M-12 on `origin/main` (`work/ming-todo.md:24`) now reads "**only after M-6 (a)**" and "Environment `release`
+    **only, never as a repository secret**", with the reason given.
+  - The branch does not touch `work/ming-todo.md` (`git diff origin/main...HEAD` is empty), so main's M-12 stands
+    after the merge.
+- 🟡 3 → **fixed** (:267-269): the deployment-PR warning is emitted in the build job.
+- 💭 4 → **fixed** (`--data-binary`, :328). 💭 5 → **fixed** (:318-321). 💭 6 is unchanged (org-admin-api side).
+- **Tests:** `pytest tests/test_release_workflow.py tests/test_release_log_script.py` gave 32 passed.
+
+### New notes
+- 💭 **7. release.yml:245, :292: the isolation holds only on ephemeral runners.**
+  - **The risk:** on a persistent self-hosted runner (line 38 mentions a home server), the build job could leave
+    state behind for the send job. Examples: a `~/.bashrc`/profile or `/tmp` plant, a background process, or, with
+    sudo, a replaced `/usr/bin/curl`.
+  - **Fix (cheap):** in `test_release_log_send_job_wiring`, assert `runs-on == "ubuntu-latest"` for both jobs.
+    Changing the runner should then be a deliberate act.
+- 💭 **8. Output dropped if a known secret value appears in the body.**
+  - **The risk:** the runner skips a job output that contains any secret value it holds ("Skip output 'body' since it
+    may contain secret"). The body contains the image name `mingming21400/mail-service`. If `DOCKERHUB_USERNAME` (or
+    any other value in the body) were ever stored as a repository or organization secret, every release would end in
+    "no body from the build job". This fails safe (nothing leaks; the release log is just not recorded), and M-6
+    keeps the secret Environment-only today.
+  - **Fix (follow-up, MAIL-001b scope):** make the Docker Hub username a `vars.` variable; it is not a secret, since
+    it is already public in `IMAGE`.
+- 💭 **9. Wording and dead output.**
+  - `release.yml:14` still says "the release-log job only logs a notice"; the notice now comes from
+    `release-log-send`. `work/ming-todo.md:24` on main says the same.
+  - The `ok` output (:252, :287) is never read.
+  - Fix these when the file is next touched.
+
+### Follow-ups
+- The backport `debt` issue (org-admin-api, admin-pan, simap) should describe the two-job design: a separate job, no
+  checkout, `permissions: {}`, `-q`. It should also carry 💭 7 and 💭 8.
