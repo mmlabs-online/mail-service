@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| State | PLANNING |
+| State | IN_PROGRESS |
 | Priority | P2 |
 | Size | XS |
 | Areas | security |
@@ -44,9 +44,11 @@ so it appears with the other apps on the admin-pan Releases screen.
 - Manual: first `release/X.Y.Z` push; read the `release-log` job log.
 
 ## Notes / answers from Ming
+- Plan approved (2026-12-07, batch 2026-12-07-2); Q83–Q85 defaults.
 - 2026-12-07 — Ming: default — the app registration and `MMLABS_RELEASE_CREDENTIAL` become ming-todo M-12 (before the first real release); the ticket is built now (a missing secret only logs `::notice::`).
 
 ## Handoff
 - 2026-12-07 — claude — BACKLOG; created from the cross-app release-log audit.
 - 2026-12-07 — claude — Needs Ming moved to M-12 (Ming, default).
 - 2026-12-07 — claude — PLANNING (batch 2026-12-07-2); claimed.
+- 2026-12-07 — claude — plan approved; implementer dispatched.
