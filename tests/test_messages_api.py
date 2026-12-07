@@ -3,7 +3,9 @@
 import asyncio
 import json
 import logging
+import time
 from collections.abc import AsyncIterator, Callable
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -11,7 +13,7 @@ from httpx import ASGITransport, AsyncClient, Response
 
 import app.modules.messages.router as messages_router
 from app.api.body import MAX_BODY_BYTES
-from app.delivery.dispatcher import Dispatcher
+from app.delivery.dispatcher import Dispatcher, _Pause
 from app.delivery.mail import OutboundMail
 from app.registry import Registry, build_registry
 from tests.conftest import ORIGINS, make_settings, running_app
@@ -357,6 +359,86 @@ async def test_dispatcher_closed_503(env: Any) -> None:
         "message": "Service Unavailable",
         "details": None,
     }
+
+
+def _pause(app: Any, reason: str = "quota", left: float = 3600.0) -> None:
+    app.state.dispatcher._pause = _Pause(
+        reason, time.monotonic() + left, datetime.now(UTC) + timedelta(seconds=left)
+    )
+
+
+def _unpause(app: Any) -> None:
+    app.state.dispatcher._pause = None
+
+
+async def test_sending_paused_503(env: Any) -> None:
+    app, c, transport = env
+    _pause(app, "quota", 120.5)
+    r = await _post(c, _payload())
+    assert r.status_code == 503
+    assert r.json() == {
+        "error": {
+            "code": "sending_paused",
+            "message": "Sending is paused",
+            "details": {"reason": "quota"},
+        }
+    }
+    assert r.headers["Retry-After"] in {"120", "121"}
+    _pause(app, "auth", 3600)
+    r = await _post(c, _payload(), key="k-auth")
+    assert r.json()["error"]["details"] == {"reason": "auth"}
+    assert 1 <= int(r.headers["Retry-After"]) <= 3600
+    assert transport.calls == []
+
+
+async def test_replay_200_while_paused(env: Any) -> None:
+    app, c, _ = env
+    first = await _post(c, _payload())
+    assert first.status_code == 202
+    _pause(app)
+    replay = await _post(c, _payload())
+    assert (replay.status_code, replay.json()) == (200, first.json())
+
+
+async def test_conflict_409_while_paused(env: Any) -> None:
+    app, c, _ = env
+    assert (await _post(c, _payload())).status_code == 202
+    _pause(app)
+    r = await _post(c, _payload(recipient_name="other"))
+    assert (r.status_code, r.json()["error"]["code"]) == (409, "idempotency_conflict")
+
+
+async def test_invalid_data_422_while_paused(env: Any) -> None:
+    app, c, _ = env
+    _pause(app)
+    r = await _post(c, _payload(recipient_name="x" * 101))
+    assert (r.status_code, r.json()["error"]["code"]) == (422, "invalid_data")
+
+
+async def test_too_large_422_while_paused(env: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    app, c, _ = env
+    monkeypatch.setattr("app.delivery.dispatcher.MAX_MESSAGE_BYTES", 100)
+    _pause(app)
+    r = await _post(c, _payload())
+    assert r.status_code == 422
+    assert r.json()["error"]["details"] == [{"field": "data", "reason": "message_too_large"}]
+
+
+async def test_paused_503_does_not_consume_key(env: Any) -> None:
+    app, c, transport = env
+    _pause(app)
+    assert (await _post(c, _payload(), key="k-pause")).status_code == 503
+    assert app.state.idempotency.get("simap", "k-pause", "x") is None  # nothing was stored
+    _unpause(app)
+    assert (await _post(c, _payload(), key="k-pause")).status_code == 202
+    await _until(lambda: len(transport.calls) == 1)
+
+
+async def test_openapi_lists_sending_paused(env: Any) -> None:
+    _, c, _ = env
+    spec = (await c.get("/openapi.json")).json()
+    code = spec["components"]["schemas"]["ErrorBody"]["properties"]["code"]
+    assert "sending_paused" in code["description"]
 
 
 async def test_message_too_large_422(env: Any, monkeypatch: pytest.MonkeyPatch) -> None:

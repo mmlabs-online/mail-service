@@ -80,8 +80,10 @@ and both projects' HTML templates.
                     Idempotency-Key               2. key check (org-admin-api introspect, cached 60 s)
                                                   3. type lookup + app owns type?
                                                   4. validate data (Pydantic) + link check
-                                                  5. paused?  → 503 sending_paused
-                                                  6. render (Jinja2) → in-memory priority queue → 202
+                                                  5. render (Jinja2) + size check
+                                                  6. Dispatcher.submit: paused? → 503 sending_paused;
+                                                     else in-memory priority queue → 202
+                                                     (replay 200 / 409 / 422 come before the 503)
                                                         │
                                        worker (asyncio, one sender, ≤ 1 mail/s)
                                        retry transient; pause 1 h + admin alert on quota/auth
@@ -182,7 +184,7 @@ Content-Type: application/json
 | `403 type_not_allowed` | type belongs to another app |
 | `422 validation_error` / `unprocessable` / `unknown_type` / `invalid_data` / `link_not_allowed` | validation (`validation_error`: missing or bad `Idempotency-Key`, `to` not one address, unknown fields; `invalid_data` reasons include `invalid_json_value` for NaN/Infinity and `message_too_large`) |
 | `429 rate_limited` + `Retry-After` | per-IP or per-app abuse limit |
-| `503 sending_paused` + `Retry-After`, `details.reason` = `quota` \| `auth` | Gmail refused for quota or login (M7) |
+| `503 sending_paused` + `Retry-After`, `details.reason` = `quota` \| `auth` | Gmail refused for quota or login (M7); `Retry-After` is 30 once the deadline has passed and the probe is running |
 | `503 queue_full` | in-memory queue full (default 1000); `Retry-After: 30` |
 | `503 service_unavailable` | shutting down or the sender stopped; `Retry-After: 30` |
 
@@ -197,10 +199,10 @@ printable ASCII characters (`0x21`-`0x7e`). A replay returns `200` with the orig
 | Endpoint | Purpose |
 |---|---|
 | `GET /v1/messages/{id}` | `{id, type, status, attempts, last_error_kind, created_at, sent_at}`; own app only; kept in memory 24 h; never the recipient or data. Status: `queued`, `sent`, `failed`, `dropped`, `suppressed` (staging allowlist). Another app's id, an unknown, expired or malformed id: the same `404 not_found`. |
-| `GET /v1/status` | `{sending: "ok" \| "paused", reason?, paused_until?}` — any valid key; lets an app's admin UI show "mail quota used up". |
+| `GET /v1/status` | `{sending: "ok" \| "paused", reason?, paused_until?}` — any valid key; lets an app's admin UI show "mail quota used up". Once the pause deadline has passed and the probe (or its transient retry) is still running, `paused_until` is now + 30 s and `Retry-After` is 30 (never a past time). |
 | `GET /v1/types` | The caller's own types with their JSON Schema. |
 | `POST /v1/preview` | Render without sending (local and staging only; 404 in production). |
-| `GET /health/live`, `/health/ready` | ready = transport configured and introspection reachable. |
+| `GET /health/live`, `/health/ready` | ready = transport configured and introspection reachable: 200 `{"status":"ok"}`, or 200 `{"status":"degraded"}` while sending is paused (no reason, no time); 503 only when the dispatcher is stopped or closing. |
 
 ### 6.3 Authentication (needs a ticket in org-admin-api)
 
