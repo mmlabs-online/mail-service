@@ -153,7 +153,7 @@ def test_required_fields_422(path: str, field: str) -> None:
 
 @pytest.mark.parametrize(
     ("path", "field"),
-    [("device.serial", "data.device.serial"), ("note", "data.note")],
+    [("device.serial", "data.device"), ("note", "data")],
 )
 def test_extra_key_422(path: str, field: str) -> None:
     assert _details(_with(MINIMAL, path, "x")) == [{"field": field, "reason": "extra_forbidden"}]

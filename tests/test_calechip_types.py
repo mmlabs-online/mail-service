@@ -159,13 +159,11 @@ def test_location_non_string_422(registry: Registry, value: object) -> None:
 
 @pytest.mark.parametrize("key", ["app_url", "base_url", "kind", "notification_id", "to"])
 def test_extra_keys_422(registry: Registry, key: str) -> None:
-    assert _reasons(registry, _data(**{key: "x"})) == [(f"data.{key}", "extra_forbidden")]
+    assert _reasons(registry, _data(**{key: "x"})) == [("data", "extra_forbidden")]
 
 
 def test_extra_event_key_422(registry: Registry) -> None:
-    assert _reasons(registry, _data(event__description="x")) == [
-        ("data.event.description", "extra_forbidden")
-    ]
+    assert _reasons(registry, _data(event__description="x")) == [("data.event", "extra_forbidden")]
 
 
 @pytest.mark.parametrize(
@@ -253,9 +251,7 @@ def test_no_origin_is_503(registry: Registry) -> None:
 
 
 def test_app_url_never_from_data(registry: Registry) -> None:
-    assert _reasons(registry, _data(app_url="https://evil.test")) == [
-        ("data.app_url", "extra_forbidden")
-    ]
+    assert _reasons(registry, _data(app_url="https://evil.test")) == [("data", "extra_forbidden")]
     html = _compose(registry, _data(), origins={"calechip": ["https://first.example.test"]}).html
     assert "https://first.example.test/acme-test/events/" in html
     assert "calechip.example.test" not in html

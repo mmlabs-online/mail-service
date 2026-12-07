@@ -7,6 +7,7 @@ Services raise `AppError` subclasses; the handlers below turn them into
 import logging
 import os
 import traceback
+from collections.abc import Sequence
 from http import HTTPStatus
 from typing import Any
 
@@ -203,18 +204,37 @@ async def _app_error_handler(_: Request, exc: Exception) -> JSONResponse:
     )
 
 
+def safe_loc(error_type: str, loc: Sequence[str | int]) -> tuple[str | int, ...]:
+    """Error location that never carries a caller-chosen key name (R1, spaceM#94).
+
+    For `extra_forbidden` the last `loc` segment is the unknown key itself, so it is dropped and
+    the detail names the containing object. While D5 refuses dict/list/tuple fields, this is the
+    only error type whose `loc` can hold a caller string. The request models' `data: dict[str, Any]`
+    is safe too: `Any` values and JSON string keys raise no key-bearing errors.
+    """
+    if error_type == "extra_forbidden":
+        return tuple(loc[:-1])
+    return tuple(loc)
+
+
 async def _validation_error_handler(_: Request, exc: Exception) -> JSONResponse:
     if not isinstance(exc, RequestValidationError):  # pragma: no cover
         raise exc
+    details: list[dict[str, Any]] = []
+    seen: set[tuple[str, tuple[str | int, ...], str]] = set()
+    for e in exc.errors():
+        loc = safe_loc(e["type"], e["loc"])
+        key = (e["type"], loc, e["msg"])
+        if key not in seen:  # one entry per container, in first-seen order
+            seen.add(key)
+            details.append({"type": e["type"], "loc": list(loc), "msg": e["msg"]})
     return JSONResponse(
         status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
         content=_envelope(
             "validation_error",
             "Request validation failed",
             # Never echo submitted values (`input`, `ctx`): they may hold emails or data (R1).
-            jsonable_encoder(
-                [{"type": e["type"], "loc": list(e["loc"]), "msg": e["msg"]} for e in exc.errors()]
-            ),
+            jsonable_encoder(details),
         ),
     )
 
