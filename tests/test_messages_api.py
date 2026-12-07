@@ -162,10 +162,13 @@ async def test_conflict_409(env: Any, field: str) -> None:
         "error": {
             "code": "idempotency_conflict",
             "message": "Idempotency-Key reused with a different body",
-            "details": None,
+            "details": {"id": first.json()["id"]},
         }
     }
-    assert (await _post(c, original)).status_code == 200  # the original body still replays
+    owned = await c.get(f"/v1/messages/{first.json()['id']}", headers=SIMAP)
+    assert (owned.status_code, owned.json()["id"]) == (200, first.json()["id"])
+    replay = await _post(c, original)  # the original body still replays, with the same id
+    assert (replay.status_code, replay.json()["id"]) == (200, first.json()["id"])
 
 
 async def test_missing_key_422(env: Any) -> None:
@@ -337,6 +340,33 @@ async def test_same_key_two_apps_independent(env: Any) -> None:
     await _until(lambda: len(transport.calls) == 2)
 
 
+async def test_conflict_409_id_scoped_to_app(env: Any) -> None:
+    _, c, _ = env
+    simap_payload = _payload("SIMAP_EXAMPLE_NOTICE")
+    calechip_payload = _payload("CALECHIP_EXAMPLE_NOTICE", link="https://calechip.example.test/x")
+    a = await _post(c, simap_payload, key="shared", app_key=SIMAP)
+    b = await _post(c, calechip_payload, key="shared", app_key=CALECHIP)
+    assert (a.status_code, b.status_code) == (202, 202)
+    id_a, id_b = a.json()["id"], b.json()["id"]
+    assert id_a != id_b
+    calechip_texts = [b.text]
+    changed = {**calechip_payload, "to": "other@example.com"}
+    conflict_b = await _post(c, changed, key="shared", app_key=CALECHIP)
+    calechip_texts.append(conflict_b.text)
+    assert conflict_b.status_code == 409
+    assert conflict_b.json()["error"]["details"] == {"id": id_b}
+    conflict_a = await _post(
+        c, {**simap_payload, "to": "other@example.com"}, key="shared", app_key=SIMAP
+    )
+    assert conflict_a.status_code == 409
+    assert conflict_a.json()["error"]["details"] == {"id": id_a}
+    foreign = await c.get(f"/v1/messages/{id_a}", headers=CALECHIP)
+    calechip_texts.append(foreign.text)
+    assert foreign.status_code == 404
+    assert foreign.json()["error"]["code"] == "not_found"
+    assert id_a not in "".join(calechip_texts)
+
+
 async def test_queue_full_503_retry_after(env: Any) -> None:
     app, c, _ = env
     await _full(app, c)
@@ -402,10 +432,12 @@ async def test_replay_200_while_paused(env: Any) -> None:
 
 async def test_conflict_409_while_paused(env: Any) -> None:
     app, c, _ = env
-    assert (await _post(c, _payload())).status_code == 202
+    first = await _post(c, _payload())
+    assert first.status_code == 202
     _pause(app)
     r = await _post(c, _payload(recipient_name="other"))
     assert (r.status_code, r.json()["error"]["code"]) == (409, "idempotency_conflict")
+    assert r.json()["error"]["details"] == {"id": first.json()["id"]}
 
 
 async def test_invalid_data_422_while_paused(env: Any) -> None:
@@ -669,6 +701,7 @@ async def test_guest_token_counts_in_fingerprint() -> None:
         conflict = await _post(c, _guest(GUEST_TYPE, other), key="g-1", app_key=CALECHIP)
         assert conflict.status_code == 409
         assert "0123abcd" not in conflict.text
+        assert conflict.json()["error"]["details"] == {"id": first.json()["id"]}
         replay = await _post(c, _guest(GUEST_TYPE, GUEST_DATA), key="g-1", app_key=CALECHIP)
         assert replay.status_code == 200
         assert replay.json() == first.json()

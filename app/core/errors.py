@@ -106,8 +106,8 @@ class SendingPausedError(ServiceUnavailableError):
 class IdempotencyConflictError(ConflictError):
     code = "idempotency_conflict"
 
-    def __init__(self) -> None:
-        super().__init__("Idempotency-Key reused with a different body", details=None)
+    def __init__(self, message_id: str) -> None:
+        super().__init__("Idempotency-Key reused with a different body", details={"id": message_id})
 
 
 class LengthRequiredError(AppError):
@@ -179,7 +179,8 @@ class ErrorBody(BaseModel):
         description=(
             "Always present. A list for validation_error, unprocessable, invalid_data and"
             " link_not_allowed, an object for"
-            " rate_limited and sending_paused, otherwise null."
+            " rate_limited and sending_paused, an object {id} (the message accepted under the key)"
+            " for idempotency_conflict, otherwise null."
         )
     )
 

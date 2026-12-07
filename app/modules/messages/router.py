@@ -52,7 +52,13 @@ _ID = re.compile(r"msg_[0-9a-f]{32}")
         200: {"model": MessageAccepted, "description": "Replay: same key and body"},
         401: {"model": ErrorEnvelope},
         403: {"model": ErrorEnvelope},
-        409: {"model": ErrorEnvelope},
+        409: {
+            "model": ErrorEnvelope,
+            "description": (
+                "idempotency_conflict: same key, different body;"
+                " details.id is the message accepted under this key"
+            ),
+        },
         411: {"model": ErrorEnvelope},
         413: {"model": ErrorEnvelope},
         415: {"model": ErrorEnvelope},
@@ -100,12 +106,12 @@ async def send_message(
 
     try:
         replay = store.get(caller.app_key, idempotency_key, canonical)
-        conflict = False
-    except IdempotencyConflict:
+        conflict_id = None
+    except IdempotencyConflict as exc:
         replay = None
-        conflict = True
-    if conflict:
-        raise IdempotencyConflictError
+        conflict_id = exc.message_id
+    if conflict_id is not None:
+        raise IdempotencyConflictError(conflict_id)
     if replay is not None:
         response.status_code = 200
         return MessageAccepted(id=replay[0], status="queued")
