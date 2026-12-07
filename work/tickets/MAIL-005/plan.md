@@ -1,4 +1,4 @@
-Status: READY
+Status: APPROVED (2026-12-07, Ming, Q63–Q75 defaults)
 
 # Plan — MAIL-005: Pause sending on Gmail quota/auth errors, GET /v1/status and Zalo alert to Ming
 
