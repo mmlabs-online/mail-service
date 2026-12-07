@@ -52,3 +52,55 @@ No violations found. R1: only tag/app key/HTTP status/counts printed; credential
 ### Follow-ups (out of scope)
 - Orchestrator: workspace `debt` issue (`project:mail-service`) to backport the Q83 two-step credential split to org-admin-api, admin-pan, simap.
 - Run actionlint with shellcheck in CI (both workflows), so `run:` blocks get shell linting.
+
+## Attempt 2 — 2026-12-07
+Verdict: PASS
+
+Reviewed rework 1 (`e2ab62f`, two jobs `release-log` + `release-log-send`) against `origin/main` (reviewer: claude, opus).
+
+### Checks (run by reviewer)
+- `make check` — exit 0: ruff `All checks passed!`, `123 files already formatted`, mypy `Success: no issues found in 51 source files`, pytest `1317 passed, 1 xfailed in 30.43s` (matches impl-log).
+- actionlint v1.7.7 (`go install`) on `.github/workflows/release.yml` — rc 0, no findings (resolves `needs.release-log.outputs.body`, `steps.build.outputs.*`, `needs.deploy-pr.outputs.url`). shellcheck not installed, so `run:` shell checks were skipped (same as attempt 1).
+- `docker build .` — not run (no Docker here; `Dockerfile`/`app/` unchanged). CI on head `e2ab62f` (PR #30, draft, mergeable, label `risk:high`): `check` success, `docker` success, `tier` success.
+- `.github/scripts/release_log.py` — `cmp` identical to org-admin-api `1ad5b126:.github/scripts/release_log.py`; no change since `97bcb03`.
+- Mutations on a scratch copy (removed): caught — compact JSON → `indent=1` (multi-line output), garbled `body=` line, deployment-PR warning removed, credential-empty check removed, send `if: always()`, trailing newline added to the sent body. Survived — see Nits.
+
+### Attempt-1 and appsec items
+- Reviewer 🟡1 (build success path untested) — **fixed**: `test_build_then_send` (`tests/test_release_workflow.py:261-280`) runs the YAML build text with a stub `gh` and real git, then feeds its `body=` output to the send text; asserts `deployment_pr`, one image, `git_sha`, body file removed, `recorded (HTTP 201)`, body 0600. The two mutations that survived attempt 1 (`--out "$BODY.x"`, dropping `--deployment-pr`) are now caught by it.
+- Reviewer nits: curl flags asserted (`:105-127`, `:319-339`); `::warning::` on empty body (`release.yml:310-313`); `rm -f -- "$BODY"` asserted (`:266`).
+- Appsec 🟡1 (credential isolation) — **fixed with the real-isolation option**: `release-log-send` (`release.yml:289-333`) is a separate job: fresh runner, no checkout, no `uses:`, one inline step, `permissions: {}`, Environment `release`; the build job has no Environment and no `secrets.` (asserted `:63-65`). `/usr/bin/curl -q` first, `/usr/bin/mktemp`. Comment `:231-241` now states the isolation correctly and keeps M-6 as the real control.
+- Appsec 🟡2 (repository-secret wording, M-12 precondition) — **fixed**: "or as repository secret(s)" removed at `release.yml:9` and `:86` (message text only; logic unchanged; justified in impl-log Rework 1); M-12 on `main` (`97f76b5`) now says "only after M-6 (a)" and "Environment `release` only, never as a repository secret".
+- Appsec 🟡3 (no warning when deploy PR URL empty) — **fixed**: `release.yml:270-272`; `test_build_step_warns_without_deployment_pr`.
+- Appsec 💭4 `--data-binary` (`:328`) and 💭5 CR/LF/space guard (`:318-322`, tested with 4 bad values) — done.
+
+### Workflow points checked
+- **Q84 still holds**: `release-log` `needs: [prepare, image, deploy-pr]` + `if: success()` (`:243-244`); `release-log-send` `needs: [prepare, release-log]` + `if: success()` (`:290-291`), so a failed/skipped prepare/image/deploy-pr skips both. Asserted in both wiring tests.
+- **Failed build job → send**: every expected failure inside the build step exits 0 with a `::warning::` and no `body` output (`:273-285`); send then emits `::warning::…no body from the build job` (`:310-313`), or `::notice::` when no credential is set. A job-level failure (checkout/runner) is covered by job-level `continue-on-error` (`:247`): the run stays green; whether GitHub then runs send (empty body → the warning above) or skips it, the `release-log` job itself shows as failed in the run. Not silent. (GitHub's `needs` semantics for a `continue-on-error` job cannot be exercised locally; no assertion depends on it.)
+- **Body handover**: compact JSON via `json.dumps` default `ensure_ascii=True` → one ASCII line, any `\n`/U+2028 escaped, so `echo "body=$line"` (`:287`) cannot add or forge a `GITHUB_OUTPUT` entry (parser splits at the first `=`; the `name<<DELIM` form needs a line starting with the name). Size capped at 100000 chars (`:281`): under the 1 MB per-job output limit and under Linux `MAX_ARG_STRLEN` (128 KiB) for the `BODY_JSON` env var (a 100 000-char env var runs fine here). The body has no secret, so GitHub's secret redaction of outputs does not drop it. Body file removed on every path before the step ends (`:275`, `:282`, `:286`).
+- **Send step order / exits** (`:306-333`): no credential → notice, exit 0; no body → warning, exit 0; bad tag → warning, exit 0; credential with space/control char → warning without echoing it, exit 0; then `umask 077`, mktemp ×2, `trap` cleanup, `printf` builtins, curl `|| true` → `case` 200/201 recorded, else warning with HTTP code or `none`. Nothing prints the credential or the response body (`-o /dev/null`). An unexpected error (e.g. `mktemp` failing) fails the step; the job's `continue-on-error` keeps the release green and the job shows red.
+- **Existing jobs**: `prepare`, `check`, `tag`, `image` unchanged except the `:86` error-message wording; `deploy-pr` changed only by `outputs.url`, `id: pr` and the validated URL capture (`:186-229`).
+- **Tests execute the YAML's `run:` text**: `_Env.run` writes `step["run"]` parsed from `release.yml` to a file (`tests/test_release_workflow.py:166-197`), only substituting `/usr/bin/curl` with a stub path when not using real curl; `test_build_body_is_0600_while_on_disk` asserts its one text substitution applied.
+
+### Acceptance criteria
+- [x] 1. PUT with git sha, image digest, deployment PR, merged PRs — `release.yml:268-287`, `:327-329`; `test_build_then_send`, `test_send_step_recorded`, script tests.
+- [x] 2. Missing secret → notice; failures → warning; never fails the release — `:306-332`, `continue-on-error` on both jobs (`:247`, `:295`); notice/warning tests, closed-port test with real curl.
+- [x] 3. Credential only via 0600 header file, only HTTP status printed (R1) — `:323-329`; `test_send_step_recorded` (mode 0600, argv/stdout/stderr free of the credential, temp files gone), planted `~/.curlrc` test with control run.
+- [ ] 4. First real release logs `recorded (HTTP 201)` — Ming verification after merge (unchanged from attempt 1), but the line now appears in the **`release-log-send`** job; before M-12 the `::notice::` appears there too.
+
+### Rules (CLAUDE.md)
+No violations. R1: credential reaches only `printf` → 0600 file → `curl -H @file`; outputs carry only the public release body. R8: no change outside this repo (backport is a follow-up).
+
+### Issues
+None (no 🔴, no 🟡).
+
+### Nits (do not block)
+- `release.yml:14`: header says "the release-log job only logs a notice"; it is now `release-log-send`.
+- `release.yml:252`: output `ok` is set but no job reads it; drop it or have send check `needs.release-log.outputs.ok == 'true'`.
+- `release.yml:281`: removing the 100000-char size check survives the tests; a test with an oversize body (e.g. stub `gh` emitting a huge title) would guard it.
+- `tests/test_release_workflow.py:105-127`: banned flags do not include `-k`/`--insecure`; adding `-k` to the curl call survives. Add both to the banned list.
+- `tests/test_release_workflow.py:364-386`: the "PATH" half of the planted test is vacuous (no fake `curl` is put on `PATH`; `stubcurl` is never invoked by name). The structural assertion `count("/usr/bin/curl -q ") == 1` and `count("curl") == count(_CURL)` is what actually guards it.
+- `release.yml:324`: if the second `mktemp` fails, the first temp file is left (trap not yet set); harmless on an ephemeral runner.
+
+### Follow-ups (out of scope)
+- Orchestrator: backport `debt` issue (org-admin-api, admin-pan, simap) describing the two-job design (separate job, no checkout, `curl -q`), per impl-log Rework 1.
+- Run actionlint with shellcheck in CI (carried from attempt 1).
