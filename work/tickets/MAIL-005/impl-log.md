@@ -68,3 +68,32 @@ Added `test_transient_probe_keeps_pause` (asserts the state during the backoff f
 
 ### Out-of-plan files
 None (`app/modules/status/router.py` and `docs/spec-v1.md` are in plan section A).
+
+## Rework 2 — 2026-12-07
+
+### Changes
+1. Review attempt 2 issue 1 (blocker): `Dispatcher._process` resets `transient = 0` in the quota/auth branch before `continue`. Each hourly probe gets a full transient budget; `attempts` still counts every call. Several blips across one outage no longer fail the held mail or send a false "resumed".
+2. 💭 Suppressed-probe `_resume()`: new `test_suppressed_probe_resumes`. The seam is a scripted callable raising `RecipientNotAllowed` in `FakeTransport` (what the allowlist wrapper does), so no production change. Expects `suppressed`, state `ok`, alerts `[paused, resumed]`.
+3. 💭 `docs/spec-v1.md` `503 sending_paused` row now states `Retry-After` is 30 once the deadline has passed and the probe is running.
+4. 💭 `sending_state` reads the clock once (`overdue`), so `retry_after` and `paused_until` come from the same instant.
+
+### Tests
+`test_transient_budget_resets_per_probe` (script `[quota, T, quota, T, quota, T, quota, None]`): after each of 3 releases the mail is still `queued`, state `paused`, alerts `[paused]`; at the end `sent`, `attempts == 8`, alerts `[paused, resumed]`, `mail_paused repeat` = false, true, true, true. `test_quota_not_counted_in_transient_budget` unchanged and passing.
+
+### Checks
+- make check: 1222 passed, 1 xfailed (+2); ruff, format, mypy --strict green.
+- Mutation "remove `transient = 0`": `test_transient_budget_resets_per_probe` FAILS on an assertion (`assert 'failed' == 'queued'`, after the third release), not via the `_settle` timeout. Restored.
+- Mutation "remove `_resume()` in the suppressed branch": `test_suppressed_probe_resumes` FAILS (`assert 'paused' == 'ok'`). Restored.
+
+### Own audit: other paths that end the pause or send "resumed" while Gmail refuses
+- `_resume()` call sites: suppressed, sent, final `failed` (permanent, or transient budget exhausted). `aclose`/`_drop_all`/stray cancel never alert resumed (tests exist).
+- Permanent answer: Gmail answered the probe (not quota/auth), so sending is not refused; resume is right (Q65).
+- Transient exhausted within one probe: the budget is per probe now, so this needs 3 consecutive transients with no quota answer; the connection is genuinely failing, and keeping the pause would block submit forever (see the empty-queue note). Accepted behaviour (Q69 / plan l.348).
+- Suppressed: the wrapper refuses before contacting Gmail, so it proves nothing about Gmail. It is kept as a resume (Q65) because with an empty queue nothing would ever probe and `submit` would stay 503. It is unreachable in production (the allowlist is a frozenset checked at `submit`), now covered by a test seam.
+- No other path found. Nothing else changed.
+
+### Follow-ups
+- Observation, not fixed (out of scope): if `_process` raises an unexpected internal exception during a probe, `_run` marks the mail `failed` but leaves `_pause` set. With an empty queue nothing probes and `submit` stays 503 `sending_paused` until restart. Unreachable in tests today; worth a `debt` issue (orchestrator).
+
+### Out-of-plan files
+None.

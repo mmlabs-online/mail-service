@@ -184,7 +184,7 @@ Content-Type: application/json
 | `403 type_not_allowed` | type belongs to another app |
 | `422 validation_error` / `unprocessable` / `unknown_type` / `invalid_data` / `link_not_allowed` | validation (`validation_error`: missing or bad `Idempotency-Key`, `to` not one address, unknown fields; `invalid_data` reasons include `invalid_json_value` for NaN/Infinity and `message_too_large`) |
 | `429 rate_limited` + `Retry-After` | per-IP or per-app abuse limit |
-| `503 sending_paused` + `Retry-After`, `details.reason` = `quota` \| `auth` | Gmail refused for quota or login (M7) |
+| `503 sending_paused` + `Retry-After`, `details.reason` = `quota` \| `auth` | Gmail refused for quota or login (M7); `Retry-After` is 30 once the deadline has passed and the probe is running |
 | `503 queue_full` | in-memory queue full (default 1000); `Retry-After: 30` |
 | `503 service_unavailable` | shutting down or the sender stopped; `Retry-After: 30` |
 

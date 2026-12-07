@@ -13,6 +13,7 @@ import pytest
 from app.core.errors import RETRY_AFTER_SECONDS
 from app.delivery import dispatcher as dispatcher_module
 from app.delivery.alerts import Alert, alert_text
+from app.delivery.allowlist import RecipientNotAllowed
 from app.delivery.dispatcher import (
     Dispatcher,
     DispatcherClosed,
@@ -258,6 +259,48 @@ async def test_transient_probe_keeps_pause(h: Harness, caplog: pytest.LogCapture
     assert client.events == ["paused:quota", "resumed:quota"]
     lines = _lines(caplog, "mail_paused")
     assert [line.split(" repeat=")[1] for line in lines] == ["false", "true"]
+
+
+async def test_transient_budget_resets_per_probe(
+    h: Harness, caplog: pytest.LogCaptureFixture
+) -> None:
+    timing = _gated(h)
+    client = FakeAlertClient()
+    q, t = _fail("quota"), _fail("transient")
+    d = h.make(FakeTransport([q, t, q, t, q, t, q, None]), alert=client)
+    _start(d, "m1")
+    await _spin(30)
+    for _ in range(3):  # each hourly probe: one transient, then quota again
+        await timing.release()
+        assert h.status("m1") == "queued"  # still held: the transients did not add up
+        assert d.sending_state().kind == "paused"
+        assert client.events == ["paused:quota"]
+    await timing.release()
+    await _settle(d)
+    await _spin()
+    record = h.store.get("m1")
+    assert record is not None and (record.status, record.attempts) == ("sent", 8)
+    assert client.events == ["paused:quota", "resumed:quota"]
+    lines = _lines(caplog, "mail_paused")
+    assert [line.split(" repeat=")[1] for line in lines] == ["false", "true", "true", "true"]
+
+
+async def test_suppressed_probe_resumes(h: Harness) -> None:
+    timing = _gated(h)
+    client = FakeAlertClient()
+
+    def refuse() -> None:
+        raise RecipientNotAllowed
+
+    d = h.make(FakeTransport([_fail("quota"), refuse]), alert=client)
+    _start(d, "m1")
+    await _spin(30)
+    await timing.release()
+    await _settle(d)
+    await _spin()
+    assert h.status("m1") == "suppressed"
+    assert d.sending_state().kind == "ok"
+    assert client.events == ["paused:quota", "resumed:quota"]
 
 
 async def test_transient_probe_exhausted_resumes(h: Harness) -> None:

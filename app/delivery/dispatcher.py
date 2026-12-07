@@ -142,9 +142,10 @@ class Dispatcher:
         pause = self._pause
         if pause is None:
             return SendingState("ok")
-        retry_after = self._remaining(pause)
+        overdue = pause.until_mono <= self._clock()  # one clock read for both values
+        retry_after = RETRY_AFTER_SECONDS if overdue else self._remaining(pause)
         until = pause.until_dt
-        if pause.until_mono <= self._clock():  # an overdue deadline would mislead: next check
+        if overdue:  # an overdue deadline would mislead: next check
             until = self._now() + timedelta(seconds=retry_after)
         return SendingState("paused", pause.reason, until, retry_after)
 
@@ -356,6 +357,7 @@ class Dispatcher:
                 # Kept queued, not failed: the same mail is the next probe.
                 self._status.update(mail.id, attempts=attempt, last_error_kind=kind)
                 self._enter_pause(kind)
+                transient = 0  # quota/auth shows the connection works: a fresh budget per probe
                 continue
             if suppressed:
                 self._resume()  # a final outcome ends the pause (Q65)
