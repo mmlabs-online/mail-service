@@ -38,6 +38,7 @@ docs/spec-v1.md §6.3, R3–R5 in §3; decision M5; CLAUDE.md R2.
 - [ ] With org-admin-api unreachable, a cached key still sends and an uncached one gets 503 `auth_unavailable`
 - [ ] Exceeding the per-IP limit returns 429 before any introspection call
 - [ ] The raw key never appears in logs or errors
+- [ ] `caller.app_key` comes only from the verified credential's app (never a header the caller sets); idempotency scoping (MAIL-004) and the 409 `details.id` (MAIL-013) rely on it — a test shows app B with its own valid key never receives app A's id (MAIL-013 appsec 💭1)
 
 ## Technical notes
 - Blocked until org-admin-api ships the introspection endpoint and `mail:send` scope (spaceM#81)
@@ -52,3 +53,4 @@ docs/spec-v1.md §6.3, R3–R5 in §3; decision M5; CLAUDE.md R2.
 
 ## Handoff
 - 2026-12-04 — claude — BACKLOG; created from the spec §10 plan (spaceM debt issue #82). Gate `plan-approval`: touches High paths (`app/**`).
+- 2026-12-07 — claude — AC added from MAIL-013 appsec 💭1 (app identity must come from the verified credential).

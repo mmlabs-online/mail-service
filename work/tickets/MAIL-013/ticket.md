@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| State | IN_PROGRESS |
+| State | DONE |
 | Priority | P3 |
 | Size | XS |
 | Areas | api |
@@ -12,7 +12,7 @@
 | Attempts | 0 |
 | Created | 2026-12-06 |
 | Claimed by | claude@2026-12-07T02:18:44Z |
-| PR | — |
+| PR | [#29](https://github.com/mmlabs-online/mail-service/pull/29) |
 
 ## Goal
 A caller that lost the first `202` can still learn the outcome after a `409`.
@@ -36,3 +36,5 @@ MAIL-004 appsec 🟢2 (`work/tickets/MAIL-004/security-review.md`); Ming 2026-12
 - 2026-12-07 — claude — PLANNING (batch 2026-12-07-1); claimed.
 - 2026-12-07 — claude — plan approved. Waits for MAIL-012 to merge (shared lines in errors.py and spec §6.1).
 - 2026-12-07 — claude — IN_PROGRESS; MAIL-012 merged, main merged into the branch; implementer dispatched.
+- 2026-12-07 — claude — REVIEW; 1 code commit + impl-log (1285 passed). Draft PR #29; reviewer + appsec attempt 1 running.
+- 2026-12-07 — claude — DONE; reviewer PASS, appsec PASS; 🟢 follow-ups applied. PR #29 ready; High tier, Ming merges or instructs (D19).
