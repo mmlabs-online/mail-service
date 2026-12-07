@@ -25,12 +25,15 @@ MAIL-005 plan, section "B. Slice 2" (commits 5–6), on branch `ticket/MAIL-005`
 - `build_alert_client(settings)`: returns `None` unless both keys are set (plan B2).
 - Logging (plan B3): `httpx`/`httpcore` at WARNING, plus a `/bot***/` redaction filter.
 - Config (plan B4): `alert_zalo_chat_id` is a `SecretStr`, and the token charset is checked at startup.
+- Stuck-pause fix (MAIL-005 review attempt 3 🟡, `app/delivery/dispatcher.py:318-325`): an unexpected internal exception in `_process` during a probe marks the mail `failed` but leaves the pause set, so with an empty queue `submit` stays 503 `sending_paused` until restart (ready stays 200 degraded, so no auto-restart). Fix: `self._resume()` first inside the `contextlib.suppress(Exception)` block; test `[quota, RuntimeError]` → mail failed (internal), state `ok`, alerts `[paused, resumed]`, new submit `queued`.
+- Shutdown: put a timeout on `_cancel_alerts` waiting (MAIL-005 appsec 💭3).
 - Lifespan wiring (plan B5): the MAIL-005 no-op alert hook is replaced by the real client, which is closed on shutdown.
 
 ## Acceptance criteria
 - [ ] With a mock transport, a pause sends exactly one alert and a resume sends one; the text is the approved fixed template (Q70).
 - [ ] A Zalo failure (timeout, non-2xx, `ok: false`) logs `alert_failed` and never changes the pause or crashes the worker.
 - [ ] No log record, exception or `repr` contains the token or chat id; a test covers the httpx log path.
+- [ ] A probe that raises an internal exception ends the pause (no stuck 503).
 - [ ] Unset keys outside production log `alert_skipped reason=not_configured` once.
 
 ## Notes / answers from Ming
@@ -38,3 +41,4 @@ MAIL-005 plan, section "B. Slice 2" (commits 5–6), on branch `ticket/MAIL-005`
 
 ## Handoff
 - 2026-12-07 — claude — BACKLOG; starts after MAIL-005 merges.
+- 2026-12-07 — claude — scope extended with the MAIL-005 review-3 stuck-pause 🟡 and appsec 💭3 (alert-cancel timeout).

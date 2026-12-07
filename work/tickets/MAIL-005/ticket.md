@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| State | IN_PROGRESS |
+| State | DONE |
 | Priority | P1 |
 | Size | S |
 | Areas | api, security |
@@ -12,7 +12,7 @@
 | Attempts | 0 |
 | Created | 2026-12-04 |
 | Claimed by | claude@2026-12-06T02:47:38Z |
-| PR | — |
+| PR | [#25](https://github.com/mmlabs-online/mail-service/pull/25) |
 
 ## Goal
 When Gmail refuses for quota or login, stop sending for 1 h, keep the queue, tell callers and alert Ming once.
@@ -55,3 +55,7 @@ docs/spec-v1.md §7.1 (pause), §7.3, §6.2 (`/v1/status`), §8 (`ALERT_ZALO_*`)
 - 2026-12-04 — claude — BACKLOG; created from the spec §10 plan (spaceM debt issue #82). Gate `plan-approval`: touches High paths (`app/**`).
 - 2026-12-06 — claude — PLANNING (batch 2026-12-05-1); claimed. MAIL-004 merged, hotspot clear.
 - 2026-12-07 — claude — IN_PROGRESS; plan approved (Q63–Q75 defaults), slice 1 only; implementer dispatched in `ticket/MAIL-005`.
+- 2026-12-07 — claude — REVIEW; slice 1 implemented (4 commits + impl-log, 1218 passed). Draft PR #25; reviewer + appsec attempt 1 running.
+- 2026-12-07 — claude — review attempt 1 REWORK (🔴 transient probe ends pause), appsec PASS; rework 1 running.
+- 2026-12-07 — claude — review attempt 2 REWORK (🔴 transient budget not reset per probe); rework 2 running (last before escalation).
+- 2026-12-07 — claude — DONE; review attempt 3 PASS, appsec PASS (attempt 1). CI green. PR #25 ready; High tier, Ming merges or instructs a merge (D19). Follow-up 🟡 (stuck pause on internal exception) moved into MAIL-005a.
