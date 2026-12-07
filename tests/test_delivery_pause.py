@@ -326,7 +326,7 @@ async def test_internal_error_on_probe_ends_the_pause(h: Harness) -> None:
     assert d.submit(_mail("m2")) == "queued"
 
 
-async def test_internal_error_right_after_entering_pause_keeps_it(h: Harness) -> None:
+async def test_internal_error_right_after_entering_pause_ends_it(h: Harness) -> None:
     timing = _gated(h)
     d = h.make(FakeTransport([_fail("quota"), None]))
 
@@ -337,10 +337,28 @@ async def test_internal_error_right_after_entering_pause_keeps_it(h: Harness) ->
     _start(d, "m1")
     await _spin(30)
     assert h.status("m1") == "failed"
-    assert d.sending_state().kind == "paused"  # not a probe: the deadline has not passed
-    with pytest.raises(SendingPaused):
-        d.submit(_mail("m2"))
+    assert d.sending_state().kind == "ok"  # a final outcome ends the pause: no stuck 503
+    assert d.submit(_mail("m2")) == "queued"
     await timing.release()
+
+
+async def test_resume_raising_still_fails_the_mail_and_logs_it(
+    h: Harness, caplog: pytest.LogCaptureFixture
+) -> None:
+    timing = _gated(h)
+    d = h.make(FakeTransport([_fail("quota"), None]))
+
+    def boom(alert: Alert) -> None:
+        raise RuntimeError(f"internal {SENTINEL}")
+
+    d._alert = boom  # type: ignore[method-assign]  # raises in `_enter_pause` and in `_resume`
+    _start(d, "m1")
+    await _spin(30)
+    await timing.release()
+    assert h.status("m1") == "failed"
+    assert _lines(caplog, "mail_failed") == [
+        "mail_failed id=m1 type=T_TYPE app=app kind=internal exc_type=RuntimeError"
+    ]
 
 
 async def test_transient_probe_exhausted_resumes(h: Harness) -> None:

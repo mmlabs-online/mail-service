@@ -87,3 +87,13 @@ Fixes for review attempt 1 (REWORK) and security-review 💭 notes.
 
 ### Out-of-plan files
 None.
+
+## Rework 2 — 2026-12-07
+Decision (reviewer, orchestrator agrees): back to the unconditional resume on an internal error in `_run`, in its own `contextlib.suppress` block, separate from the bookkeeping block (status update + `mail_failed` log). Reason: a false resume self-corrects (the next quota/auth failure re-enters the pause and alerts); a stuck pause with an empty queue is unbounded and needs a restart. A raising `_resume` (its alert) no longer skips the `failed` status and the log.
+
+Files: `app/delivery/dispatcher.py` (`_run` failure branch), `tests/test_delivery_pause.py`.
+Tests: `test_internal_error_right_after_entering_pause_keeps_it` renamed to `..._ends_it` (asserts `failed`, `sending_state` ok, `submit` returns `queued`); new `test_resume_raising_still_fails_the_mail_and_logs_it`. The `[quota, RuntimeError]` probe test is unchanged and passes.
+
+Mutations (each restored):
+- Re-add the `until_mono <= clock()` condition: `..._ends_it` fails.
+- Merge the two blocks back: `test_resume_raising_still_fails_the_mail_and_logs_it` fails.

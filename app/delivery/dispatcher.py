@@ -319,11 +319,9 @@ class Dispatcher:
             finally:
                 self._queue.task_done()
             if failure is not None:
+                with contextlib.suppress(Exception):  # a final outcome (Q65) ends the pause
+                    self._resume()
                 with contextlib.suppress(Exception):  # bookkeeping must not end the loop
-                    pause = self._pause
-                    if pause is not None and pause.until_mono <= self._clock():
-                        self._resume()  # a final outcome (Q65) ends a probe's pause; an error
-                        # right after entering a pause (deadline ahead) keeps it (fail closed)
                     record = self._status.get(mail.id)
                     if record is not None and record.status == "queued":
                         self._status.update(mail.id, status="failed", last_error_kind="internal")
