@@ -37,3 +37,11 @@ None.
 ### Scope self-check
 - Could the diff be smaller? No; app change is ~30 lines, rest is tests and one spec sentence.
 - Deviations from plan: none. Commits were two (code + updated pinned tests together, because `make check` must be green per commit; then matrix + spec).
+
+## Follow-up after review 1 (tests and docstring only, no behaviour change)
+- Tests: `test_compose.py::test_extra_keys_one_detail_per_container` now asserts the exact ordered list; added `test_compose.py::test_dedupe_keeps_distinct_reasons_for_one_field`, `test_body.py::test_mixed_errors_exact_order_and_dedupe`, `test_body.py::test_handler_dedupes_on_full_key_not_loc`. `safe_loc` docstring now explains why `data: dict[str, Any]` is safe.
+- Mutations (scratch copy, removed afterwards), each now killed:
+  - M7 handler dedupe by `loc` only: `test_body.py::test_handler_dedupes_on_full_key_not_loc`
+  - M8 compose dedupe by `field` only: `test_compose.py::test_dedupe_keeps_distinct_reasons_for_one_field`
+  - M9 handler reverses details: `test_body.py::test_mixed_errors_exact_order_and_dedupe` (and the dedupe test)
+- `make check` exit=0: 1283 passed, 1 xfailed (3 new tests).

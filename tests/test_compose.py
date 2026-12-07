@@ -1,6 +1,7 @@
 import pytest
 from fastapi import APIRouter
 from httpx import ASGITransport, AsyncClient
+from pydantic import ValidationError
 
 from app.core.errors import (
     InvalidDataError,
@@ -104,6 +105,32 @@ def test_extra_keys_one_detail_per_container(example_registry: Registry) -> None
     bad = {**GOOD, "x1": 1, "recipient_name": 5, "x2": 2}
     with pytest.raises(InvalidDataError) as exc2:
         _c(example_registry, bad)
-    fields = [(d["field"], d["reason"]) for d in exc2.value.details]
-    assert fields.count(("data", "extra_forbidden")) == 1
-    assert ("data.recipient_name", "string_type") in fields
+    assert exc2.value.details == [
+        {"field": "data.recipient_name", "reason": "string_type"},
+        {"field": "data", "reason": "extra_forbidden"},
+    ]
+
+
+def test_dedupe_keeps_distinct_reasons_for_one_field(
+    example_registry: Registry, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Dedupe is on the full (field, reason) entry, never on the field alone."""
+    model = example_registry.get("SIMAP_EXAMPLE_NOTICE").data  # type: ignore[union-attr]
+
+    def fail(*_: object, **__: object) -> None:
+        raise ValidationError.from_exception_data(
+            "T",
+            [
+                {"type": "extra_forbidden", "loc": ("x1",), "input": 1},
+                {"type": "string_type", "loc": (), "input": 1},
+                {"type": "extra_forbidden", "loc": ("x2",), "input": 2},
+            ],
+        )
+
+    monkeypatch.setattr(model, "model_validate", fail)
+    with pytest.raises(InvalidDataError) as exc:
+        _c(example_registry, GOOD)
+    assert exc.value.details == [
+        {"field": "data", "reason": "extra_forbidden"},
+        {"field": "data", "reason": "string_type"},
+    ]

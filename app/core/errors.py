@@ -209,7 +209,8 @@ def safe_loc(error_type: str, loc: Sequence[str | int]) -> tuple[str | int, ...]
 
     For `extra_forbidden` the last `loc` segment is the unknown key itself, so it is dropped and
     the detail names the containing object. While D5 refuses dict/list/tuple fields, this is the
-    only error type whose `loc` can hold a caller string.
+    only error type whose `loc` can hold a caller string. The request models' `data: dict[str, Any]`
+    is safe too: `Any` values and JSON string keys raise no key-bearing errors.
     """
     if error_type == "extra_forbidden":
         return tuple(loc[:-1])
