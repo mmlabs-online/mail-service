@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| State | REVIEW |
+| State | DONE |
 | Priority | P1 |
 | Size | S |
 | Areas | api, security |
@@ -46,3 +46,4 @@ MAIL-005 plan, section "B. Slice 2" (commits 5–6), on branch `ticket/MAIL-005`
 - 2026-12-07 — claude — REVIEW; 3 code commits + impl-log (1249 passed). Draft PR #26; reviewer + appsec attempt 1 running.
 - 2026-12-07 — claude — review attempt 1 REWORK (🔴 alert_failed exc_type, 🟡 traceback locals), appsec PASS; rework 1 running.
 - 2026-12-07 — claude — review attempt 2 REWORK (🔴 stuck 503 re-opened by fix 5); decision: unconditional resume on internal error (a false resume self-corrects, a stuck pause does not); rework 2 running.
+- 2026-12-07 — claude — DONE; review attempt 3 PASS, appsec PASS (attempt 1). CI green. PR #26 ready; High tier, Ming merges or instructs a merge (D19). Follow-up debt spaceM#106.
