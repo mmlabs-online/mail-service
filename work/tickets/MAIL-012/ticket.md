@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| State | IN_PROGRESS |
+| State | REVIEW |
 | Priority | P2 |
 | Size | S |
 | Areas | api, security |
@@ -12,7 +12,7 @@
 | Attempts | 0 |
 | Created | 2026-12-06 |
 | Claimed by | claude@2026-12-07T02:18:44Z |
-| PR | — |
+| PR | [#27](https://github.com/mmlabs-online/mail-service/pull/27) |
 
 ## Goal
 A 422 never reflects a caller-chosen key name, so a credential or address a caller puts in a key name cannot come back in a response (R1).
@@ -37,3 +37,4 @@ spaceM#94; MAIL-004 plan Q50 (deferred to this ticket); MAIL-007b appsec 🟢4; 
 - 2026-12-06 — claude — BACKLOG; created from MAIL-004 Q50 (Ming: defaults). Touches High paths (`app/**`).
 - 2026-12-07 — claude — PLANNING (batch 2026-12-07-1); claimed.
 - 2026-12-07 — claude — plan approved. Implementer dispatched.
+- 2026-12-07 — claude — REVIEW; 2 code commits + impl-log (1280 passed). Draft PR #27; reviewer + appsec attempt 1 running.
