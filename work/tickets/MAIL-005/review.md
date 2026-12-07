@@ -170,3 +170,98 @@ No violations found.
 
 ### Follow-ups (out of scope)
 - Unchanged from attempt 1: MAIL-005a before P5. Q74 debt issue and the ming-todo for the deployment health check (Q67) are orchestrator tasks.
+
+## Attempt 3 — 2026-12-07
+Verdict: PASS
+
+Reviewed: rework 2, commit efa7a25 (impl-log "Rework 2").
+
+### Checks (run by reviewer)
+- `make check` — exit 0. ruff "All checks passed!", `ruff format --check` "120 files already formatted", mypy "Success: no issues found in 51 source files", pytest **1222 passed, 1 xfailed**. This matches impl-log.
+- `docker build .` — CI check run `docker` is **success** on head efa7a25. `check` and `tier` are also success (`gh api …/commits/efa7a25…/check-runs`). The PR is still a draft, `mergeable_state: clean`.
+- Mutations on a scratch copy of HEAD, run against the pause/dispatcher/status/messages/health tests. **All 8 killed**, and each one fails on an assertion, not on the `_settle` timeout (except the attempt-1 mutation, as noted in attempt 2):
+  - No `transient = 0` (the attempt-2 bug). `test_transient_budget_resets_per_probe` fails `'failed' == 'queued'` at `tests/test_delivery_pause.py:275`.
+  - No `_resume()` in the suppressed branch (it survived in attempt 2). `test_suppressed_probe_resumes` fails `'paused' == 'ok'` at l.302.
+  - No `_resume()` on sent. No `_resume()` on final failed.
+  - `_resume()` before the transient branch (the attempt-1 bug). This one is killed through the `_settle` timeout.
+  - Overdue keeps the stale `until_dt`. Overdue `retry_after = 1`.
+  - Extra: also reset `transient` after each transient retry, which would give an endless budget. `test_quota_not_counted_in_transient_budget` kills it.
+
+### Attempt-2 issues
+- Issue 1 (🔴, the transient budget accumulates across probes): **fixed**.
+  - `app/delivery/dispatcher.py:360`: `transient = 0` in the quota/auth branch, before `continue`. `attempt` (l.333, l.344) still counts every call.
+  - `test_transient_budget_resets_per_probe` (`tests/test_delivery_pause.py:264-285`) asserts all of the following:
+    - Between probes: `queued`, `paused`, and only `[paused:quota]`.
+    - At the end: `sent` with `attempts == 8`.
+    - Alerts `[paused:quota, resumed:quota]`.
+    - Repeats `false, true, true, true`.
+  - This is exactly the attempt-2 scenario.
+- Nits:
+  - Suppressed probe test: done. `test_suppressed_probe_resumes` (l.287-303) uses a seam (a scripted `RecipientNotAllowed` in `FakeTransport`) with no production change.
+  - Spec §6.1 `503 sending_paused` row: done (`docs/spec-v1.md:187`).
+  - Single clock read in `sending_state`: done (`app/delivery/dispatcher.py:145-149`).
+
+### Implementer's residual: internal exception during a probe (judged on the code)
+- **Path**: `_process` raises a non-`MailDeliveryError`, non-`RecipientNotAllowed` exception while `_pause` is set. `_run` (`app/delivery/dispatcher.py:314-325`) marks the mail `failed`/`internal` and logs only the class name, but never clears `_pause`.
+  - **Reproduced** on the scratch copy: script `[quota, raise RuntimeError]` gives:
+    - the mail `failed`,
+    - `sending_state() == paused/quota, retry_after=30`,
+    - alerts `[paused:quota]` only,
+    - a new `submit` raises `SendingPaused`.
+  - Other queued mails would probe at once (the deadline has passed) and heal the state. **With an empty queue nothing probes, so `submit` stays 503 until restart.**
+- **`paused_until`**: it does **not** go into the past. Once overdue, `sending_state` (l.145-149) reports `now() + 30 s` and `Retry-After: 30`, so the value keeps moving forward on every read. Callers see "the probe is running" forever.
+  - `/health/ready` stays 200 `degraded` (Q67), so the deployment health check will not restart the container.
+  - Ming got a `paused` alert and never a `resumed` alert. That is a true signal that sending is not working, but it reads as "Gmail is still refusing".
+- **Reachability**: no input reaches it in the current code. Every failure inside an SMTP session is mapped to `MailDeliveryError`:
+  - `_deliver` catches `Exception` around connect, setup, send and QUIT (`app/delivery/transports.py:71-88`).
+  - `_prepare_headers` raises only `MailDeliveryError`, and it is idempotent: the probe mail already passed it on its quota attempt.
+  - What remains is a future bug in `classify_smtp_error`/`StatusStore`/`_log`, `MemoryError`, or `asyncio.to_thread` after the executor has shut down (only during loop shutdown, where `aclose` drops everything anyway).
+- **Severity**: fail-closed. No mail goes out, and nothing leaks: R1 holds, since only `exc_type` is logged. It is an availability problem that needs a restart, with the alert and the logs (`mail_failed kind=internal` at WARNING) pointing at it. **Not a blocker for this ticket. 🟡 follow-up (debt).**
+- **Minimal fix (for the debt issue / MAIL-005a, which touches the dispatcher anyway)**:
+  - In `_run`, as the first statement inside `with contextlib.suppress(Exception):` at `app/delivery/dispatcher.py:319`, add `self._resume()`. This treats an internal failure as a final `failed` outcome, the same as l.380 (Q65).
+  - Add a test: script `[_fail("quota"), raise RuntimeError]`, then expect:
+    - `m1` failed/internal,
+    - `sending_state().kind == "ok"`,
+    - alerts `[paused:quota, resumed:quota]`,
+    - a new `submit` returns `"queued"`.
+  - I checked this on the scratch copy: with the one line added, the full suite passes (1223 passed with the extra test) and the stuck state is gone.
+  - Accepted cost: one possibly misleading `resumed` alert. If Gmail still refuses, the next mail opens a new pause with a new alert. That is the same trade-off already accepted for "transient exhausted" (impl-log Rework 2 audit).
+
+### Acceptance criteria
+- [x] AC1, AC1a, AC1b, AC2, AC2a, AC2b, AC2c, AC4, AC5, AC6, AC7, AC8: unchanged since attempt 1. The suite is green, and the attempt-1 evidence still holds.
+- [x] AC1c / AC3 (one alert per pause and one on resume, probe-on-resume):
+  - `test_transient_probe_keeps_pause`, `test_transient_probe_exhausted_resumes`, `test_transient_budget_resets_per_probe`, `test_suppressed_probe_resumes`, `test_repeat_quota_extends_pause_without_alert`.
+  - `_resume()` call sites are only suppressed (l.363), sent (l.368) and final failed (l.380). A transient `continue` (l.379) keeps the pause.
+- AC9 is slice 2 (MAIL-005a), so it is not reviewed here.
+- Ming verification after merge: per plan.md (unchanged).
+
+Scope: the 4 changed files (`app/delivery/dispatcher.py`, `docs/spec-v1.md`, `tests/test_delivery_pause.py`, impl-log) are in plan section A or `work/`. There are no out-of-plan files. Section B / MAIL-005a was not reviewed.
+
+### Issues
+#### Issue 1 — 🟡 should-fix (follow-up, not blocking) — availability
+- **Where**: `app/delivery/dispatcher.py:318-325` (`_run` failure branch).
+- **Expected**: Any final outcome of a probe ends the pause, so `submit` does not stay 503 with an empty queue.
+- **Actual**: An internal exception during a probe leaves `_pause` set. `submit` is 503 `sending_paused` (`Retry-After: 30`) until restart, and `/v1/status` shows a rolling `paused_until = now + 30 s`. The path is not reachable from any input today (see the analysis above).
+- **Fix instruction**: The orchestrator files a `debt` issue (`project:mail-service`) or folds it into MAIL-005a: add `self._resume()` at the start of the `suppress` block at l.319, plus the test described above. No change in this PR.
+
+### Rules (CLAUDE.md)
+No violations found.
+- R1: no new log fields or alert content.
+- R6: no new env names.
+- R7: unchanged.
+- R8: no other repos touched.
+
+### Blockers from review agents
+<filled by the orchestrator from security-review.md>
+
+### Nits (do not block)
+- 💭 `sending_state` (`app/delivery/dispatcher.py:145-146`): when not overdue, `_remaining` reads the clock a second time.
+  - If the deadline passes between the two synchronous reads (microseconds, no `await`), the result is `retry_after=30` with the stale `until_dt`, a few microseconds in the past.
+  - This is harmless. To close it fully, pass the single `now` into `_remaining`.
+
+### Follow-ups (out of scope)
+- The debt issue for Issue 1 above, unless it is folded into MAIL-005a.
+- Unchanged from attempts 1–2:
+  - MAIL-005a before P5.
+  - The Q74 debt issue and the ming-todo for the deployment health check (Q67) are orchestrator tasks.
+- The PR is High tier (`app/**`). Ming reviews and merges, or gives the merge instruction under D19.
