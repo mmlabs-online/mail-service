@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| State | DONE |
+| State | MERGED |
 | Priority | P2 |
 | Size | XS |
 | Areas | security |
@@ -56,3 +56,4 @@ so it appears with the other apps on the admin-pan Releases screen.
 - 2026-12-07 — claude — review 1 PASS + appsec PASS with should-fixes; rework 1 running (send moved to its own job for real isolation, which carries out Q83's intent).
 - 2026-12-07 — claude — review 2 PASS, appsec 2 PASS; nit follow-up running.
 - 2026-12-07 — claude — DONE; reviewer PASS, appsec PASS (attempt 2). PR #30 ready; High tier, Ming merges or instructs (D19). After merge: M-6 (a) then M-12; first release shows the notice (before M-12) or `recorded (HTTP 201)` in `release-log-send`.
+- 2026-12-07 — claude — MERGED (PR #30, by Ming, f8d6aa1). Ming: M-6 (a), then M-12, then check the first release.
