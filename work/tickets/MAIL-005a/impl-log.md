@@ -1,0 +1,58 @@
+## Attempt 1 — 2026-12-07
+
+Plan: `work/tickets/MAIL-005/plan.md` section B (B1-B5, commits 5-6), plus the two ticket scope additions. Slice-1 code (`AlertClient`, `Alert`, `_send_alert`, `create_app(alert_client=)`) was already on main; only the delta was built.
+
+### Files touched
+| File | Required because |
+|---|---|
+| `app/delivery/alerts.py` | B1 `ZaloAlertClient`, `AlertDeliveryError`, Zalo host/path constants (Q73, unverified); B2 `build_alert_client` |
+| `app/core/config.py` | B4: `alert_zalo_chat_id` is `SecretStr`; token charset validator `[A-Za-z0-9:_-]{20,200}` with a fixed message naming the key only |
+| `app/main.py` | B3 `_TokenRedactFilter` + httpx/httpcore at WARNING; B5 client built in `create_app` (when none is injected), stored on `app.state.alert_client`, closed in the lifespan after `dispatcher.aclose` |
+| `app/delivery/dispatcher.py` | Scope additions: `self._resume()` first in the `_run` failure `suppress` block (review attempt 3 🟡); `_cancel_alerts` uses `asyncio.wait(timeout=ALERT_CANCEL_SECONDS=1.0)` (appsec 💭3) |
+| `tests/test_alerts.py`, `test_main.py`, `test_config.py`, `test_delivery_pause.py` | plan tests + the two new tests |
+| `tests/conftest.py` | fake production token lengthened to pass the new charset/length check (`zalo-fake-token-0123456789`) |
+
+### Tests added
+- `test_alerts.py`: `test_zalo_request_shape`, `test_zalo_no_redirect_follow`, `test_zalo_http_errors` (500, `ok:false`, non-JSON 200 = delivered), `test_zalo_transport_errors_become_delivery_errors` (ReadTimeout, ConnectError), `test_token_sentinel_never_leaks` (error path: `str`/`repr`/`args`, `__cause__`/`__context__` None, caplog, stdout/stderr), `test_token_not_stored_on_client`, `test_client_settings`, `test_url_with_query_is_refused`, `test_build_alert_client_none_without_settings`.
+- `test_main.py`: `test_httpx_loggers_quiet_and_redacted`, `test_app_handler_redacts_bot_path`, `test_httpx_log_path_never_leaks` (real `ZaloAlertClient` on `MockTransport`, root at DEBUG, success and 500), `test_lifespan_closes_alert_client`, `test_create_app_builds_zalo_client_only_with_both_keys`.
+- `test_config.py`: `test_alert_settings_hidden`, `test_bad_token_charset_refused` (x4), `test_token_charset_checked_outside_production`, `test_production_gate_still_requires_alert_keys`.
+- `test_delivery_pause.py`: `test_internal_error_on_probe_ends_the_pause` (`[quota, RuntimeError]`; written first and seen FAILING before the fix: pause stayed set), `test_alert_that_swallows_cancel_does_not_hang_shutdown`.
+- No test makes a network call: `MockTransport` only; the autouse `real_network_calls` guard still applies.
+
+### Checks (actual output summary)
+- `make check`: ruff clean, format clean, `mypy --strict` no issues (51 files), pytest `1249 passed, 1 xfailed` (baseline 1223 + 1 xfailed from MAIL-005 review; +26 tests).
+- build (`docker build .`): not run (no Docker change).
+
+### Mutations run (each restored; targeted test file fails)
+| Mutation | Result |
+|---|---|
+| `follow_redirects=True` | `test_zalo_no_redirect_follow` fails |
+| `trust_env=True` | `test_client_settings` fails |
+| httpx/httpcore level INFO | `test_main.py` fails (`test_httpx_loggers_quiet_and_redacted`, `test_httpx_log_path_never_leaks`) |
+| redaction filter body removed | `test_main.py` fails |
+| `alert_zalo_chat_id: str` | `test_config.py` fails (`test_alert_settings_hidden`) |
+| chat id in the query string | `test_zalo_request_shape` / query guard fails |
+| `str(exc)` as `exc_type` | `test_token_sentinel_never_leaks` fails |
+| no `_resume()` in the `_run` failure branch | `test_internal_error_on_probe_ends_the_pause` fails |
+| `gather` back in `_cancel_alerts` | `test_alert_that_swallows_cancel_does_not_hang_shutdown` hangs (killed by an outer timeout) |
+
+### Deviations from plan B (delta against slice-1 code)
+1. `AlertDeliveryError` did not exist on main; defined in `alerts.py` with fixed text and `http_status`/`exc_type`. The dispatcher already logs `http_status` and the class name, so no dispatcher change was needed for it.
+2. `build_alert_client` lives in `alerts.py` (imports `Settings`), not `main.py`.
+3. `ZaloAlertClient.__repr__` is overridden (shows only `app_env`). The `SecretStr`s are held on `self` (they mask in repr); the URL is built per call and never stored.
+4. The URL guard also refuses a non-empty query (token charset is enforced at startup, so this only backs it up); `{"ok": false}` is reported as `exc_type="ZaloNotOk"`; a 200 with a non-JSON body counts as delivered.
+5. Redaction filters are attached to the `httpx` and `httpcore` loggers and the `mail-service` handler. A logger-level filter does not apply to child loggers (`httpcore.connection`), but they inherit WARNING and httpcore does not log URLs at WARNING. No root handler added (so no `_SafeFormatter` change).
+6. The plan's token-sentinel test is split: the error path is in `test_alerts.py`; the httpx log path is in `test_main.py` because it needs `_configure_logging` (the httpx INFO line holds the full URL without it).
+7. Stuck-pause fix and `_cancel_alerts` use `asyncio.wait` (not `wait_for(gather)`): `wait_for` would itself wait for the cancelled gather, which a cancel-swallowing client defeats. The leftover task is not awaited further. Accepted cost: the `_resume()` in the `_run` failure branch may send one slightly misleading "resumed" (review attempt 3).
+8. `tests/conftest.py` change (token length) is outside the plan's file list; required by the new charset rule (min length 20).
+9. Process note: commit 3 was first created in a form that failed `ruff` (E501), then squashed with the fix via `git reset --soft` before any push; the three pushed commits each pass `make check`.
+
+### Out-of-plan files
+`tests/conftest.py` (see deviation 8). No `.env.example` change (no new names).
+
+### Follow-ups (noticed, not done)
+- Zalo host/path (`ZALO_API_HOST`, `ZALO_SEND_PATH`) are unverified (Q73). M-3 (Ming): confirm against the official docs and allow the host outbound on the production server before P5.
+- Egress allowlisting at deploy level is a deployment ticket (R8).
+
+### Scope self-check
+- Could the diff be smaller? No; each piece maps to B1-B5 or a scope addition.
