@@ -89,6 +89,19 @@ class QueueFullError(ServiceUnavailableError):
         super().__init__("Mail queue is full", headers={"Retry-After": str(RETRY_AFTER_SECONDS)})
 
 
+class SendingPausedError(ServiceUnavailableError):
+    """Gmail refused for quota or login: sending is paused (spec §6.1, §7.1)."""
+
+    code = "sending_paused"
+
+    def __init__(self, reason: str, retry_after: int) -> None:
+        super().__init__(
+            "Sending is paused",
+            details={"reason": reason},
+            headers={"Retry-After": str(retry_after)},
+        )
+
+
 class IdempotencyConflictError(ConflictError):
     code = "idempotency_conflict"
 
@@ -157,7 +170,7 @@ class ErrorBody(BaseModel):
             " method_not_allowed, conflict, unauthorized, permission_denied, rate_limited,"
             " service_unavailable, internal_error, unknown_type, invalid_data, link_not_allowed,"
             " type_not_allowed, length_required, payload_too_large, unsupported_media_type,"
-            " queue_full, idempotency_conflict."
+            " queue_full, sending_paused, idempotency_conflict."
         )
     )
     message: str
@@ -165,7 +178,7 @@ class ErrorBody(BaseModel):
         description=(
             "Always present. A list for validation_error, unprocessable, invalid_data and"
             " link_not_allowed, an object for"
-            " rate_limited, otherwise null."
+            " rate_limited and sending_paused, otherwise null."
         )
     )
 

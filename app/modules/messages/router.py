@@ -1,5 +1,5 @@
 import re
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Header, Request, Response
 
@@ -13,10 +13,17 @@ from app.core.errors import (
     InvalidDataError,
     NotFoundError,
     QueueFullError,
+    SendingPausedError,
     ServiceUnavailableError,
 )
 from app.core.idempotency import IdempotencyConflict, IdempotencyStore, canonical_json
-from app.delivery.dispatcher import Dispatcher, DispatcherClosed, MessageTooLarge, QueueFull
+from app.delivery.dispatcher import (
+    Dispatcher,
+    DispatcherClosed,
+    MessageTooLarge,
+    QueueFull,
+    SendingPaused,
+)
 from app.delivery.ids import new_message_id
 from app.delivery.mail import OutboundMail
 from app.delivery.status import StatusStore
@@ -50,7 +57,10 @@ _ID = re.compile(r"msg_[0-9a-f]{32}")
         413: {"model": ErrorEnvelope},
         415: {"model": ErrorEnvelope},
         422: {"model": ErrorEnvelope},
-        503: {"model": ErrorEnvelope},
+        503: {
+            "model": ErrorEnvelope,
+            "description": "service_unavailable, queue_full or sending_paused (Retry-After set)",
+        },
     },
 )
 async def send_message(
@@ -124,8 +134,12 @@ async def send_message(
         message=message,
     )
     outcome = "ok"
+    reason: Literal["quota", "auth"] = "quota"
+    retry_after = RETRY_AFTER_SECONDS
     try:
         dispatcher.submit(mail)
+    except SendingPaused as exc:  # before QueueFull: the two are unrelated
+        outcome, reason, retry_after = "paused", exc.reason, exc.retry_after
     except DispatcherClosed:  # before QueueFull: it is a subclass
         outcome = "closed"
     except QueueFull:
@@ -137,6 +151,9 @@ async def send_message(
         raise ServiceUnavailableError(
             "Service Unavailable", headers={"Retry-After": str(RETRY_AFTER_SECONDS)}
         )
+    if outcome == "paused":  # the key is not stored: a retry after the pause is a fresh send
+        del mail
+        raise SendingPausedError(reason, retry_after)
     if outcome == "full":
         del mail
         raise QueueFullError
