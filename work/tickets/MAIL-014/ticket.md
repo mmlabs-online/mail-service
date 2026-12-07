@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| State | BACKLOG |
+| State | PLANNING |
 | Priority | P2 |
 | Size | XS |
 | Areas | security |
@@ -11,7 +11,7 @@
 | Needs Ming | — (M-12 before the first real release; not needed to build) |
 | Attempts | 0 |
 | Created | 2026-12-07 |
-| Claimed by | — |
+| Claimed by | claude@2026-12-07T03:33:29Z |
 | PR | — |
 
 ## Goal
@@ -49,3 +49,4 @@ so it appears with the other apps on the admin-pan Releases screen.
 ## Handoff
 - 2026-12-07 — claude — BACKLOG; created from the cross-app release-log audit.
 - 2026-12-07 — claude — Needs Ming moved to M-12 (Ming, default).
+- 2026-12-07 — claude — PLANNING (batch 2026-12-07-2); claimed.
