@@ -53,3 +53,4 @@ so it appears with the other apps on the admin-pan Releases screen.
 - 2026-12-07 — claude — PLANNING (batch 2026-12-07-2); claimed.
 - 2026-12-07 — claude — plan approved; implementer dispatched.
 - 2026-12-07 — claude — REVIEW; 3 commits + impl-log (1308 passed). Draft PR #30; reviewer + appsec attempt 1 running.
+- 2026-12-07 — claude — review 1 PASS + appsec PASS with should-fixes; rework 1 running (send moved to its own job for real isolation, which carries out Q83's intent).
