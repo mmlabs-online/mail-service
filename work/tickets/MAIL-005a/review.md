@@ -167,3 +167,58 @@ Unchanged from attempt 1: M-3 (Zalo host, path and payload against the official 
 
 ### Follow-ups (out of scope)
 - Fail closed without getting stuck: on an internal error while the deadline is ahead, the worker could wait out the deadline and then resume, or `_run` could re-check the deadline when the queue is empty. This keeps appsec 💭1's fail-closed intent and still guarantees the pause ends. It is new behaviour in a High path, so it needs its own ticket if Ming wants it.
+
+## Attempt 3 — 2026-12-07
+Verdict: PASS
+
+Reviewed head `ed7a1bc` (rework 2). The change matches the attempt-2 fix instruction exactly, and it closes Issue 1 (both parts).
+
+### Checks (run by reviewer)
+- `make check` — exit 0: ruff `All checks passed!`, `120 files already formatted`, mypy `Success: no issues found in 51 source files`, `1257 passed, 1 xfailed` (one more than attempt 2: the new test).
+- `docker build .` — not run locally. CI `docker` = success on `ed7a1bc`.
+- CI on head `ed7a1bc`: `check` success, `docker` success, `tier` success. PR #26 is still a draft.
+
+### Diff check (`git diff 89dc8ca ed7a1bc`)
+- Code and test files: only `app/delivery/dispatcher.py` and `tests/test_delivery_pause.py`. Work files: the attempt-2 `review.md` and `impl-log.md` "Rework 2". Nothing else changed.
+- `dispatcher.py:321-328`: `self._resume()` is unconditional and sits in its own `contextlib.suppress(Exception)` block. The bookkeeping block (status → `failed`, `mail_failed` log) follows it unchanged. The deadline condition and the `pause` local are gone. This matches fix instruction 1 line for line.
+- `_resume` (`dispatcher.py:410-415`) clears `self._pause` before it logs and alerts. So even when its alert raises, the pause has ended, and the separate block lets the bookkeeping run.
+
+### Tests
+- `test_internal_error_right_after_entering_pause_ends_it` (`tests/test_delivery_pause.py:329-343`): renamed as prescribed. It keeps the setup (`_alert` raising inside `_enter_pause` while the deadline is ahead) and `status == "failed"`. It now asserts `sending_state().kind == "ok"` and that `submit("m2")` returns `queued`. This pins "no stuck 503".
+- `test_resume_raising_still_fails_the_mail_and_logs_it` (`:346-361`): this one was not prescribed, but it is in scope and useful. `_alert` raises in both `_enter_pause` and `_resume`. The test asserts `failed` and the exact `mail_failed ... kind=internal exc_type=RuntimeError` line. It pins Issue 1 part b, and the exact-line match also shows that the `SENTINEL` in the exception text does not reach the log (R1).
+
+### Mutations re-run (each restored; `git status` clean afterwards)
+| Mutation | Result |
+|---|---|
+| Deadline condition put back (`if pause is not None and pause.until_mono <= self._clock(): self._resume()`) | `test_internal_error_right_after_entering_pause_ends_it` fails: `assert 'paused' == 'ok'`. 1 failed, 35 passed |
+| The two blocks merged back (`_resume()` first in the bookkeeping block) | `..._ends_it` and `test_resume_raising_still_fails_the_mail_and_logs_it` both fail: `assert 'queued' == 'failed'`. 2 failed, 34 passed |
+
+Both match the results in impl-log "Rework 2".
+
+### Acceptance criteria
+- [x] A pause sends exactly one alert and a resume sends one, with the fixed text. Unchanged; green.
+- [x] A Zalo failure logs `alert_failed` and never changes the pause or crashes the worker. Unchanged since attempt 2; green.
+- [x] No log record, exception or `repr` contains the token or chat id. Unchanged since attempt 2; green.
+- [x] A probe that raises an internal exception ends the pause (no stuck 503). Evidence: `test_internal_error_on_probe_ends_the_pause` covers the probe case, and `..._right_after_entering_pause_ends_it` covers the deadline-ahead case. Both pass, and the mutation above shows the second one is meaningful.
+- [x] Unset keys outside production log `alert_skipped reason=not_configured` once. Unchanged; green.
+
+### Issues
+None.
+
+### Rules (CLAUDE.md)
+- R1: holds. `mail_failed` carries only a class name (exact-line assert above).
+- R8: no out-of-plan files.
+- No violations found.
+
+### Blockers from review agents
+None. Appsec attempt 1 PASS with no 🔴 (4 💭; 💭2 = reviewer attempt-1 🔴, fixed in rework 1).
+
+### Nits (do not block)
+- 💭1 `tests/test_delivery_pause.py:329-361`: the two tests share the same setup, and both fail under the merged-blocks mutation. The second adds the log assertion, so the overlap is acceptable.
+- Attempt-2 💭1 (redundant `exc_type=AlertDeliveryError` next to `http_status=500`) and attempt-1 💭3 and 💭4 remain open. All are optional.
+
+### Ming verification after merge
+Unchanged: M-3 (Zalo host, path and payload against the official docs; direct egress; production env keys; token charset) and the restart on `/health/live` only.
+
+### Follow-ups (out of scope)
+- Unchanged from attempt 2: fail closed without getting stuck (wait out the deadline, then resume). This is new High-path behaviour, so it needs its own ticket if Ming wants it.
