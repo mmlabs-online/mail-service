@@ -43,3 +43,39 @@ async def test_ready_503_body_has_no_key_names() -> None:
     assert "SMTP_" not in body
     assert "smtp_" not in body
     assert "MAIL_" not in body
+
+
+async def test_ready_degraded_when_paused() -> None:
+    from datetime import UTC, datetime, timedelta
+
+    from app.delivery.dispatcher import _Pause
+
+    app = create_app(make_settings(), transport=FakeTransport())
+    d = app.state.dispatcher
+    d._pause = _Pause("quota", d._clock() + 60, datetime.now(UTC) + timedelta(seconds=60))
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
+        resp = await c.get("/health/ready")
+    assert (resp.status_code, resp.json()) == (200, {"status": "degraded"})
+
+
+async def test_ready_503_when_stopped() -> None:  # a stray worker cancel
+    import asyncio
+
+    app = create_app(make_settings(), transport=FakeTransport())
+    d = app.state.dispatcher
+    d.start()
+    await asyncio.sleep(0)
+    assert d._worker is not None
+    d._worker.cancel()
+    await asyncio.sleep(0.01)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
+        resp = await c.get("/health/ready")
+    assert resp.status_code == 503
+    assert resp.json()["error"]["code"] == "service_unavailable"
+
+
+async def test_ready_503_when_closing() -> None:
+    app = create_app(make_settings(), transport=FakeTransport())
+    await app.state.dispatcher.aclose(0)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
+        assert (await c.get("/health/ready")).status_code == 503

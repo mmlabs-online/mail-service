@@ -13,6 +13,7 @@ from app.core.config import Settings, get_settings
 from app.core.errors import UnhandledErrorMiddleware, register_error_handlers
 from app.core.idempotency import IdempotencyStore
 from app.core.request_id import RequestIdMiddleware
+from app.delivery.alerts import AlertClient
 from app.delivery.dispatcher import SHUTDOWN_DRAIN_SECONDS, Dispatcher
 from app.delivery.ids import msgid_domain
 from app.delivery.status import StatusStore
@@ -92,8 +93,12 @@ def create_app(
     registry: Registry | None = None,
     *,
     transport: Transport | None = None,
+    alert_client: AlertClient | None = None,
 ) -> FastAPI:
-    """`transport` is the test seam. There is no `dispatcher=`: the allowlist always applies."""
+    """`transport` and `alert_client` are the test seams (no alert client until MAIL-005a).
+
+    There is no `dispatcher=`: the allowlist always applies.
+    """
     _configure_logging()
     settings = settings or get_settings()
     # Built before the app so a bad transport config stops startup (fail fast).
@@ -105,6 +110,8 @@ def create_app(
         status=status_store,
         msgid_domain=msgid_domain(settings.mail_from),
         allowlist=settings.recipient_allowlist,
+        alert=alert_client,
+        app_env=settings.app_env,
     )
     docs = settings.docs_enabled  # off in production unless API_DOCS_ENABLED=true
     app = FastAPI(
