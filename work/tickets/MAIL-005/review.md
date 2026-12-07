@@ -62,7 +62,7 @@ No violations found.
 - R8: no other repos touched.
 
 ### Blockers from review agents
-<filled by the orchestrator from security-review.md>
+None. Appsec attempt 1 PASS with no 🔴; its 🟡1 is the same issue as reviewer attempt-1 🔴, fixed in rework 1.
 
 ### Nits (do not block)
 - 💭 `app/modules/status/router.py:36-38`: the 503 on stopped and the 401 have no `Cache-Control: no-store`. This is harmless, since error responses are rarely cached, but it would match the messages router.
@@ -155,7 +155,7 @@ No violations found.
 - R8: no other repos touched.
 
 ### Blockers from review agents
-<filled by the orchestrator from security-review.md>
+None. Appsec attempt 1 PASS with no 🔴; its 🟡1 is the same issue as reviewer attempt-1 🔴, fixed in rework 1.
 
 ### Nits (do not block)
 - 💭 The suppressed-probe `_resume()` (`app/delivery/dispatcher.py:361`) has no test. Its mutation survives.
@@ -252,7 +252,7 @@ No violations found.
 - R8: no other repos touched.
 
 ### Blockers from review agents
-<filled by the orchestrator from security-review.md>
+None. Appsec attempt 1 PASS with no 🔴; its 🟡1 is the same issue as reviewer attempt-1 🔴, fixed in rework 1.
 
 ### Nits (do not block)
 - 💭 `sending_state` (`app/delivery/dispatcher.py:145-146`): when not overdue, `_remaining` reads the clock a second time.
