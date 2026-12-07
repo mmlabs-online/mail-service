@@ -1,4 +1,4 @@
-Status: READY (blocking questions Q76–Q77 have defaults; awaiting Ming)
+Status: APPROVED (2026-12-07, Ming, defaults)
 
 # Plan — MAIL-013: 409 idempotency_conflict returns the original message id
 
