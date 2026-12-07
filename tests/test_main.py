@@ -1,4 +1,5 @@
 import asyncio
+import contextlib
 import io
 import logging
 import sys
@@ -192,3 +193,97 @@ async def test_asyncio_handler_logs_type_only(caplog: pytest.LogCaptureFixture) 
         "asyncio_error exc_type=RuntimeError"
     ]
     assert SENTINEL not in caplog.text
+
+
+TOKEN = "SENTINEL-TOKEN-" + "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5"
+CHAT = "SENTINEL-CHAT"
+
+
+def test_httpx_loggers_quiet_and_redacted(caplog: pytest.LogCaptureFixture) -> None:
+    create_app(make_settings(), transport=FakeTransport())
+    create_app(make_settings(), transport=FakeTransport())  # idempotent: one filter each
+    for name in ("httpx", "httpcore", "httpcore.connection"):
+        assert logging.getLogger(name).getEffectiveLevel() >= logging.WARNING
+    for name in ("httpx", "httpcore"):
+        filters = logging.getLogger(name).filters
+        assert sum(isinstance(f, main_module._TokenRedactFilter) for f in filters) == 1
+    stream = io.StringIO()
+    handler = logging.StreamHandler(stream)
+    handler.addFilter(main_module._TokenRedactFilter())
+    log = logging.getLogger("httpx")
+    log.addHandler(handler)
+    try:
+        log.warning("call %s", f"https://h/bot{TOKEN}/sendMessage")
+    finally:
+        log.removeHandler(handler)
+    assert "/bot***/sendMessage" in stream.getvalue()
+    assert TOKEN not in stream.getvalue()
+    # the logger's own filter runs before any handler and also sees the raw record
+    record = logging.LogRecord("httpx", logging.WARNING, "f", 1, "u %s", (f"/bot{TOKEN}/x",), None)
+    assert logging.getLogger("httpx").filter(record)
+    assert TOKEN not in record.getMessage() and "/bot***/x" in record.getMessage()
+
+
+def test_app_handler_redacts_bot_path(capsys: pytest.CaptureFixture[str]) -> None:
+    create_app(make_settings(), transport=FakeTransport())
+    logging.getLogger("app.x").warning("url=%s", f"/bot{TOKEN}/sendMessage")
+    out = capsys.readouterr().out
+    assert "/bot***/sendMessage" in out and TOKEN not in out
+
+
+async def test_httpx_log_path_never_leaks(
+    caplog: pytest.LogCaptureFixture, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A real `ZaloAlertClient` (mock transport) under the app's logging config: no INFO URL."""
+    import httpx
+    from pydantic import SecretStr
+
+    from app.delivery.alerts import Alert, ZaloAlertClient
+
+    create_app(make_settings(), transport=FakeTransport())
+    caplog.set_level(logging.DEBUG)  # root, so every propagating logger is captured
+    for ok in (True, False):
+        client = ZaloAlertClient(
+            SecretStr(TOKEN),
+            SecretStr(CHAT),
+            "production",
+            transport=httpx.MockTransport(
+                lambda r, ok=ok: httpx.Response(200 if ok else 500, json={"ok": ok})
+            ),
+        )
+        with contextlib.suppress(Exception):  # only the logging is under test
+            await client.notify(Alert("resumed"))
+        await client.aclose()
+    out = capsys.readouterr()
+    assert "SENTINEL" not in caplog.text + out.out + out.err
+    assert not [r for r in caplog.records if r.name.startswith(("httpx", "httpcore"))]
+
+
+class _ClosingClient:
+    def __init__(self) -> None:
+        self.closed = False
+
+    async def notify(self, alert: Any) -> None:
+        return None
+
+    async def aclose(self) -> None:
+        self.closed = True
+
+
+async def test_lifespan_closes_alert_client() -> None:
+    client = _ClosingClient()
+    app = create_app(make_settings(), transport=FakeTransport(), alert_client=client)
+    async with app.router.lifespan_context(app):
+        assert not client.closed
+    assert client.closed
+
+
+def test_create_app_builds_zalo_client_only_with_both_keys() -> None:
+    from app.delivery.alerts import ZaloAlertClient
+
+    both = make_settings(alert_zalo_bot_token=TOKEN, alert_zalo_chat_id=CHAT)
+    built = create_app(both, transport=FakeTransport()).state.alert_client
+    assert isinstance(built, ZaloAlertClient)
+    one = make_settings(alert_zalo_bot_token=TOKEN)
+    assert create_app(one, transport=FakeTransport()).state.alert_client is None
+    assert create_app(make_settings(), transport=FakeTransport()).state.alert_client is None

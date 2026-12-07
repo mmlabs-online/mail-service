@@ -1,5 +1,6 @@
 """Settings from the environment only (R6). Names are listed in `.env.example`, never values."""
 
+import re
 from functools import lru_cache
 from typing import Literal, Self
 
@@ -13,6 +14,7 @@ from app.render.links import parse_origin
 MAILPIT_LOCAL_HOSTS = frozenset(
     {"localhost", "127.0.0.1", "::1", "mailpit", "host.docker.internal"}
 )
+_ZALO_TOKEN_RE = re.compile(r"[A-Za-z0-9:_-]{20,200}")
 MAILPIT_BLOCKED_PORTS = frozenset({25, 465, 587})
 
 
@@ -47,7 +49,15 @@ class Settings(BaseSettings):
     mail_app_origins: dict[str, list[str]] = Field(default_factory=dict)
 
     alert_zalo_bot_token: SecretStr | None = None
-    alert_zalo_chat_id: str | None = None
+    alert_zalo_chat_id: SecretStr | None = None  # identifies Ming: keep out of repr and logs
+
+    @field_validator("alert_zalo_bot_token", mode="after")
+    @classmethod
+    def _token_charset(cls, token: SecretStr | None) -> SecretStr | None:
+        """The token goes into a URL path: it must not add a path, query or fragment (R-C)."""
+        if token is not None and not _ZALO_TOKEN_RE.fullmatch(token.get_secret_value()):
+            raise ValueError("ALERT_ZALO_BOT_TOKEN has characters or a length that is not allowed")
+        return token
 
     @property
     def docs_enabled(self) -> bool:

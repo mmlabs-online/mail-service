@@ -11,6 +11,8 @@ from typing import Literal, Protocol
 import httpx
 from pydantic import SecretStr
 
+from app.core.config import Settings
+
 # Zalo Bot API host and path. UNVERIFIED (Q73): confirm against the official docs before P5 (M-3).
 ZALO_API_HOST = "bot-api.zaloplatforms.com"
 ZALO_SEND_PATH = "/bot{token}/sendMessage"
@@ -122,3 +124,11 @@ def _body_says_not_ok(response: httpx.Response) -> bool:
     except ValueError:
         return False
     return isinstance(body, dict) and body.get("ok") is False
+
+
+def build_alert_client(settings: Settings) -> AlertClient | None:
+    """None unless both keys are set (staging and local run without them, Q72c)."""
+    token, chat_id = settings.alert_zalo_bot_token, settings.alert_zalo_chat_id
+    if token is None or chat_id is None:
+        return None
+    return ZaloAlertClient(token, chat_id, settings.app_env)

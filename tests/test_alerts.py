@@ -13,6 +13,7 @@ from app.delivery.alerts import (
     AlertDeliveryError,
     ZaloAlertClient,
     alert_text,
+    build_alert_client,
 )
 
 # 2026-12-04 10:05 UTC = 17:05 ICT
@@ -198,3 +199,15 @@ async def test_url_with_query_is_refused(token: str) -> None:
     with pytest.raises(AlertDeliveryError):
         await client.notify(PAUSED)
     assert seen == []
+
+
+def test_build_alert_client_none_without_settings() -> None:
+    from app.core.config import Settings
+
+    assert build_alert_client(Settings()) is None
+    assert build_alert_client(Settings(alert_zalo_bot_token=TOKEN)) is None
+    assert build_alert_client(Settings(alert_zalo_chat_id=CHAT)) is None
+    assert isinstance(
+        build_alert_client(Settings(alert_zalo_bot_token=TOKEN, alert_zalo_chat_id=CHAT)),
+        ZaloAlertClient,
+    )

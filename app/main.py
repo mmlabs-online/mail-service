@@ -1,6 +1,7 @@
 import asyncio
 import copy
 import logging
+import re
 import sys
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -13,7 +14,7 @@ from app.core.config import Settings, get_settings
 from app.core.errors import UnhandledErrorMiddleware, register_error_handlers
 from app.core.idempotency import IdempotencyStore
 from app.core.request_id import RequestIdMiddleware
-from app.delivery.alerts import AlertClient
+from app.delivery.alerts import AlertClient, build_alert_client
 from app.delivery.dispatcher import SHUTDOWN_DRAIN_SECONDS, Dispatcher
 from app.delivery.ids import msgid_domain
 from app.delivery.status import StatusStore
@@ -49,11 +50,34 @@ class _SafeFormatter(logging.Formatter):
         return text if name is None else f"{text} exc_type={name}"
 
 
+_BOT_PATH_RE = re.compile(r"/bot[^/\s]+/")
+
+
+class _TokenRedactFilter(logging.Filter):
+    """Rewrites `/bot<token>/` to `/bot***/`. Defence in depth: httpx logs the request URL at
+    INFO, and the Zalo URL carries the bot token (R1).
+    """
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        message = record.getMessage()
+        if _BOT_PATH_RE.search(message):
+            record.msg = _BOT_PATH_RE.sub("/bot***/", message)
+            record.args = ()
+        return True
+
+
 def _configure_logging() -> None:
     """INFO lines of `app.*` go to stdout. Idempotent (looked up by handler name).
 
     `propagate` stays on, so a future root handler (e.g. uvicorn `--log-config`) prints twice.
+    `httpx` and `httpcore` are held at WARNING (their INFO line is the request URL) and carry
+    the redaction filter too. No root handler is added.
     """
+    for name in ("httpx", "httpcore"):
+        lib = logging.getLogger(name)
+        lib.setLevel(logging.WARNING)
+        if not any(isinstance(f, _TokenRedactFilter) for f in lib.filters):
+            lib.addFilter(_TokenRedactFilter())
     log = logging.getLogger("app")
     log.setLevel(logging.INFO)
     if any(h.get_name() == _HANDLER_NAME for h in log.handlers):
@@ -62,6 +86,7 @@ def _configure_logging() -> None:
     handler.set_name(_HANDLER_NAME)
     handler.setLevel(logging.INFO)
     handler.setFormatter(_SafeFormatter("%(asctime)s %(levelname)s %(name)s %(message)s"))
+    handler.addFilter(_TokenRedactFilter())
     log.addHandler(handler)
 
 
@@ -85,7 +110,12 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
         try:
             await dispatcher.aclose(SHUTDOWN_DRAIN_SECONDS)  # read at call time: tests patch it
         finally:
-            loop.set_exception_handler(previous)
+            try:
+                client: AlertClient | None = app.state.alert_client
+                if client is not None:
+                    await client.aclose()
+            finally:
+                loop.set_exception_handler(previous)
 
 
 def create_app(
@@ -95,7 +125,7 @@ def create_app(
     transport: Transport | None = None,
     alert_client: AlertClient | None = None,
 ) -> FastAPI:
-    """`transport` and `alert_client` are the test seams (no alert client until MAIL-005a).
+    """`transport` and `alert_client` are the test seams (the client defaults to Zalo, if set).
 
     There is no `dispatcher=`: the allowlist always applies.
     """
@@ -104,6 +134,8 @@ def create_app(
     # Built before the app so a bad transport config stops startup (fail fast).
     if transport is None:
         transport = build_transport(settings)
+    if alert_client is None:
+        alert_client = build_alert_client(settings)
     status_store = StatusStore()
     dispatcher = Dispatcher(
         transport,
@@ -129,6 +161,7 @@ def create_app(
     app.state.settings = settings
     app.state.status_store = status_store
     app.state.dispatcher = dispatcher
+    app.state.alert_client = alert_client
     app.state.idempotency = IdempotencyStore()
     app.state.registry = registry or build_registry()  # a bad type definition stops startup
     register_error_handlers(app)
