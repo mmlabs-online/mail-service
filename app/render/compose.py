@@ -13,6 +13,7 @@ from app.core.errors import (
     ServiceUnavailableError,
     TypeNotAllowedError,
     UnknownTypeError,
+    safe_loc,
 )
 from app.mail.types import RenderedMail
 from app.registry.model import Registry
@@ -39,10 +40,12 @@ def compose(
         model = mail_type.data.model_validate(data)
     except ValidationError as exc:
         # Field paths and error types only: never `msg`, `input`, `ctx` or `url` (R1).
-        details = [
-            {"field": ".".join(["data", *map(str, e["loc"])]), "reason": e["type"]}
-            for e in exc.errors(include_url=False, include_input=False, include_context=False)
-        ]
+        details: list[dict[str, str]] = []
+        for e in exc.errors(include_url=False, include_input=False, include_context=False):
+            loc = safe_loc(e["type"], e["loc"])
+            entry = {"field": ".".join(["data", *map(str, loc)]), "reason": e["type"]}
+            if entry not in details:  # one entry per container, first-seen order
+                details.append(entry)
         raise InvalidDataError(details) from None
     # Before any link is built: a hook the walker cannot see must not rewrite an identifier (D10).
     registry.recheck_identifiers(type_name, model)

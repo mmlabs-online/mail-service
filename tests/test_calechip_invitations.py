@@ -11,7 +11,7 @@ from typing import Any
 
 import pytest
 from httpx import ASGITransport, AsyncClient
-from pydantic import StringConstraints
+from pydantic import StringConstraints, ValidationError
 
 from app.core.errors import InvalidDataError
 from app.delivery.mail import OutboundMail
@@ -187,14 +187,19 @@ def test_bad_guest_token_422(registry: Registry, value: object, reason: str) -> 
 )
 def test_guest_extra_keys_422(registry: Registry, key: str, value: object) -> None:
     assert _reasons(registry, GUEST_TYPE, _with(GUEST_DATA, **{key: value})) == [
-        (f"data.{key}", "extra_forbidden")
+        ("data", "extra_forbidden")
     ]
 
 
 @pytest.mark.parametrize("value", [None, GUEST])
 def test_member_guest_token_422(registry: Registry, value: object) -> None:
     assert _reasons(registry, MEMBER_TYPE, _with(MEMBER_DATA, guest_token=value)) == [
-        ("data.guest_token", "extra_forbidden")
+        ("data", "extra_forbidden")
+    ]
+    with pytest.raises(ValidationError) as exc:
+        CalechipInvitationMemberData.model_validate(_with(MEMBER_DATA, guest_token=value))
+    assert [(e["type"], e["loc"]) for e in exc.value.errors()] == [
+        ("extra_forbidden", ("guest_token",))
     ]
 
 

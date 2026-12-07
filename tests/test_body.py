@@ -4,15 +4,17 @@ import asyncio
 import json
 import logging
 from collections.abc import AsyncIterator
-from typing import Annotated, Any
+from typing import Annotated, Any, cast
 
 import pytest
 from fastapi import APIRouter, Depends, Request
+from fastapi.exceptions import RequestValidationError
 from httpx import ASGITransport, AsyncClient
 from pydantic import BaseModel, ConfigDict
 from starlette.types import Message, Scope
 
 from app.api.body import MAX_BODY_BYTES, READ_TIMEOUT_S, inline_schema, read_json_body
+from app.core.errors import _validation_error_handler
 from app.main import create_app
 from app.registry import Registry
 from tests.conftest import make_settings
@@ -248,10 +250,46 @@ async def test_malformed_json_422_validation_error_loc_body() -> None:
         bad = await c.post("/item", content=b'{"name": 1}', headers=JSON)
         junk = await c.post("/item", content=b"not json", headers=JSON)
         extra = await c.post("/item", content=b'{"name":"a","x":1}', headers=JSON)
+    assert extra.json()["error"]["details"] == [
+        {"type": "extra_forbidden", "loc": ["body"], "msg": "Extra inputs are not permitted"}
+    ]
     for r in (bad, junk, extra):
         error = _assert_envelope(r, 422, "validation_error")
         assert all(d["loc"][0] == "body" for d in error["details"])
         assert all(set(d) == {"type", "loc", "msg"} for d in error["details"])
+
+
+async def test_extra_keys_deduped() -> None:
+    async with _client() as c:
+        r = await c.post("/item", content=b'{"name":"a","x":1,"y":2}', headers=JSON)
+    assert r.json()["error"]["details"] == [
+        {"type": "extra_forbidden", "loc": ["body"], "msg": "Extra inputs are not permitted"}
+    ]
+
+
+async def test_mixed_errors_exact_order_and_dedupe() -> None:
+    async with _client() as c:
+        r = await c.post("/item", content=b'{"name":1,"x":1,"y":2,"z":3}', headers=JSON)
+    assert r.json()["error"]["details"] == [
+        {"type": "string_type", "loc": ["body", "name"], "msg": "Input should be a valid string"},
+        {"type": "extra_forbidden", "loc": ["body"], "msg": "Extra inputs are not permitted"},
+    ]
+
+
+async def test_handler_dedupes_on_full_key_not_loc() -> None:
+    """Distinct errors that share a `loc` stay distinct; only exact repeats collapse."""
+    exc = RequestValidationError(
+        [
+            {"type": "extra_forbidden", "loc": ("body", "x"), "msg": "Extra", "input": 1},
+            {"type": "value_error", "loc": ("body",), "msg": "Bad", "input": 2},
+            {"type": "extra_forbidden", "loc": ("body", "y"), "msg": "Extra", "input": 3},
+        ]
+    )
+    resp = await _validation_error_handler(cast(Request, None), exc)
+    assert json.loads(bytes(resp.body))["error"]["details"] == [
+        {"type": "extra_forbidden", "loc": ["body"], "msg": "Extra"},
+        {"type": "value_error", "loc": ["body"], "msg": "Bad"},
+    ]
 
 
 async def test_errors_echo_nothing(caplog: pytest.LogCaptureFixture) -> None:

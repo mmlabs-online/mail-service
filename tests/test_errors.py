@@ -14,6 +14,7 @@ from app.core.errors import (
     ServiceUnavailableError,
     UnhandledErrorMiddleware,
     UnsupportedMediaTypeError,
+    safe_loc,
 )
 from app.main import create_app
 from tests.conftest import PRODUCTION_ENV, make_settings
@@ -190,3 +191,20 @@ async def test_docs_404_in_production(monkeypatch: pytest.MonkeyPatch) -> None:
     async with _test_app(api_docs_enabled=True) as c:
         assert (await c.get("/docs")).status_code == 200
         assert (await c.get("/openapi.json")).status_code == 200
+
+
+def test_safe_loc_extra_forbidden_drops_key() -> None:
+    assert safe_loc("extra_forbidden", ("body", "k")) == ("body",)
+    assert safe_loc("extra_forbidden", ("event", "k")) == ("event",)
+    assert safe_loc("extra_forbidden", ("k",)) == ()
+
+
+def test_safe_loc_other_types_unchanged() -> None:
+    assert safe_loc("value_error", ("body", "to")) == ("body", "to")
+    assert safe_loc("missing", ("header", "Idempotency-Key")) == ("header", "Idempotency-Key")
+    assert safe_loc("missing", ("device", "name")) == ("device", "name")
+
+
+def test_safe_loc_empty_and_int_segments() -> None:
+    assert safe_loc("extra_forbidden", ()) == ()
+    assert safe_loc("extra_forbidden", ("items", 0, "k")) == ("items", 0)
