@@ -53,8 +53,20 @@ def test_get_miss_then_put_then_replay() -> None:
 def test_conflict_raises() -> None:
     store = IdempotencyStore()
     store.put("simap", KEY, _canon(a=1), "msg_1", "queued")
-    with pytest.raises(IdempotencyConflict):
+    with pytest.raises(IdempotencyConflict) as exc:
         store.get("simap", KEY, _canon(a=2))
+    assert exc.value.message_id == "msg_1"
+
+
+def test_conflict_carries_own_app_id() -> None:
+    store = IdempotencyStore()
+    store.put("simap", KEY, _canon(a=1), "msg_1", "queued")
+    store.put("calechip", KEY, _canon(a=2), "msg_2", "queued")
+    with pytest.raises(IdempotencyConflict) as calechip:
+        store.get("calechip", KEY, _canon(a=3))
+    with pytest.raises(IdempotencyConflict) as simap:
+        store.get("simap", KEY, _canon(a=3))
+    assert (calechip.value.message_id, simap.value.message_id) == ("msg_2", "msg_1")
 
 
 def test_scope_per_app() -> None:

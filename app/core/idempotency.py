@@ -29,7 +29,11 @@ def canonical_json(value: Mapping[str, Any]) -> bytes:
 
 
 class IdempotencyConflict(Exception):
-    """The key was seen with a different body."""
+    """The key was seen with a different body; carries the id of the message stored under it."""
+
+    def __init__(self, message_id: str) -> None:
+        super().__init__("idempotency key reused with a different body")
+        self.message_id = message_id
 
 
 @dataclass(frozen=True, slots=True)
@@ -69,14 +73,15 @@ class IdempotencyStore:
     def get(self, app: str, key: str, canonical: bytes) -> tuple[str, str] | None:
         """The stored `(message_id, status)` for a replay, None for a new key.
 
-        Raises `IdempotencyConflict` when the key exists with a different body.
+        Raises `IdempotencyConflict` (carrying the stored `message_id`) when the key exists with
+        a different body. The entry is the caller app's own: the scope includes the app.
         """
         self._prune()
         entry = self._entries.get(self._scope(app, key))
         if entry is None:
             return None
         if not hmac.compare_digest(entry.fingerprint, self._digest(canonical)):
-            raise IdempotencyConflict
+            raise IdempotencyConflict(entry.message_id)
         return entry.message_id, entry.status
 
     def put(self, app: str, key: str, canonical: bytes, message_id: str, status: str) -> None:
