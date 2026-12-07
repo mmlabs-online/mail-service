@@ -449,3 +449,43 @@ def test_app_origins_canonicalisable_forms_accepted(
 ) -> None:
     monkeypatch.setenv("MAIL_APP_ORIGINS", json.dumps({"simap": [origin]}))
     assert Settings().mail_app_origins == {"simap": [origin]}
+
+
+def test_alert_settings_hidden(monkeypatch: pytest.MonkeyPatch) -> None:
+    chat = "SENTINEL-CHAT-id"
+    token = "SENTINEL-TOKEN-a1B2c3D4e5F6g7H8"
+    _production(monkeypatch, ALERT_ZALO_BOT_TOKEN=token, ALERT_ZALO_CHAT_ID=chat)
+    settings = Settings()
+    assert token not in repr(settings) and chat not in repr(settings)
+    assert token not in str(settings) and chat not in str(settings)
+    _production(
+        monkeypatch, ALERT_ZALO_BOT_TOKEN=token, ALERT_ZALO_CHAT_ID=chat, SMTP_USERNAME=None
+    )
+    with pytest.raises(ValidationError) as exc:
+        Settings()
+    assert token not in str(exc.value) and chat not in str(exc.value)
+
+
+@pytest.mark.parametrize("bad", ["a/b?c#d" + "x" * 20, "short", "x" * 201, "tok en" + "x" * 20])
+def test_bad_token_charset_refused(monkeypatch: pytest.MonkeyPatch, bad: str) -> None:
+    _production(monkeypatch, ALERT_ZALO_BOT_TOKEN=bad)
+    with pytest.raises(ValidationError) as exc:
+        Settings()
+    text = str(exc.value)
+    assert "ALERT_ZALO_BOT_TOKEN" in text
+    assert bad not in text
+
+
+def test_token_charset_checked_outside_production(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("ALERT_ZALO_BOT_TOKEN", "a/b")
+    with pytest.raises(ValidationError):
+        Settings()
+    monkeypatch.setenv("ALERT_ZALO_BOT_TOKEN", "123456:ABC-def_" + "x" * 10)
+    assert Settings().alert_zalo_bot_token is not None
+
+
+def test_production_gate_still_requires_alert_keys(monkeypatch: pytest.MonkeyPatch) -> None:
+    _production(monkeypatch, ALERT_ZALO_BOT_TOKEN=None, ALERT_ZALO_CHAT_ID=None)
+    with pytest.raises(ValidationError) as exc:
+        Settings()
+    assert "ALERT_ZALO_BOT_TOKEN, ALERT_ZALO_CHAT_ID must be set in production" in str(exc.value)

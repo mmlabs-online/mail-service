@@ -43,7 +43,7 @@ PRODUCTION_ENV = {
     "MAIL_FROM": "from-fake@example.com",
     "ORG_ADMIN_API_URL": "https://org-admin.example.com",
     "ORG_ADMIN_CREDENTIAL": "cred-fake",
-    "ALERT_ZALO_BOT_TOKEN": "zalo-fake",
+    "ALERT_ZALO_BOT_TOKEN": "zalo-fake-token-0123456789",
     "ALERT_ZALO_CHAT_ID": "chat-fake",
 }
 
