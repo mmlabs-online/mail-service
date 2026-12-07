@@ -75,3 +75,98 @@ No violations found.
 - Spec §4 architecture diagram (`docs/spec-v1.md:83`) shows "5. paused? → 503" before render and enqueue. Q64 (approved) placed the check in `Dispatcher.submit` after compose and the size check. Spec §6.2/§203 says ready = "transport configured and introspection reachable", without `degraded`. Update the spec text to match Q64/Q67 (docs-only, Low).
 - MAIL-005a must merge before P5 (production logs `alert_skipped reason=not_configured` until then).
 - Q74 debt issue (per-app quota exhaustion) and the ming-todo for the deployment health check (Q67): orchestrator tasks. Confirm they exist.
+
+## Attempt 2 — 2026-12-07
+Verdict: REWORK
+
+Reviewed: rework 1, commit 8d4c717 (impl-log "Rework 1").
+
+### Checks (run by reviewer)
+- `make check` — exit 0. ruff "All checks passed!", `ruff format --check` clean, mypy "Success: no issues found in 51 source files", pytest **1220 passed, 1 xfailed**. This matches impl-log.
+- `docker build .` — CI check run `docker` is **success** on head 8d4c717 (also `check` and `tier` are success; read with `gh api …/commits/8d4c717…/check-runs`). Attempt-1 Issue 2 is closed.
+- Mutations on a scratch copy of HEAD, run against the pause/dispatcher/status/messages/health tests:
+  - Killed (7 of 8):
+    - `_resume()` back before the transient branch (the attempt-1 bug).
+    - `_resume()` before the backoff sleep.
+    - No `_resume()` on `failed`.
+    - No `_resume()` on `sent`.
+    - `_remaining` past the deadline = 1.
+    - Past deadline keeps the overdue `paused_until`.
+    - `paused_until = now` (no +30 s).
+  - **Survived (1)**: no `_resume()` in the suppressed branch. See the 💭 below.
+- Test timeout: the attempt-1 mutation fails `test_transient_probe_keeps_pause` in about 2 s, through `asyncio.wait_for(d._queue.join(), 2)` in `_settle` (`tests/test_delivery_dispatcher.py:125-126`). It raises `TimeoutError`, so it is a bounded test failure and not a hang of the suite. The test also asserts directly on the state during the backoff (`seen[1] == ("paused", 30)`), and `submit` raises `SendingPaused` from inside the retry call. This is acceptable.
+
+### Attempt-1 issues
+- Issue 1 (🔴, transient probe ends the pause): **fixed for one probe**.
+  - `app/delivery/dispatcher.py:355-383`: `_resume()` now runs only on suppressed (l.361), sent (l.366) and final `failed` (l.378). `continue` after the backoff keeps `_pause`. The loop top (l.335-338) then retries at once, because the deadline has passed.
+  - During the backoff, `submit` returns 503 with `Retry-After: 30`, and status shows paused.
+  - A quota answer on the retry is a silent repeat (`repeat=true`, no alert).
+  - Exhausted retries end with `failed` plus a single `resumed`.
+  - The tests `test_transient_probe_keeps_pause` and `test_transient_probe_exhausted_resumes` cover this.
+  - **The same symptom remains across probes**: see the new Issue 1.
+- Issue 2 (🟡, docker): closed by CI (see above).
+- Nits:
+  - `Cache-Control` on the stopped 503 (`app/modules/status/router.py:36-39`): done.
+  - `count=2` assertion: done.
+  - 1 + 3 repeat cycles: done.
+  - The 401 still has no `no-store`. That is fine.
+- Follow-ups:
+  - Spec §4 diagram (`docs/spec-v1.md:83-86`): matches Q64.
+  - §6.2 `/health/ready` (`docs/spec-v1.md:205`): matches Q67.
+  - The past-deadline `paused_until`/`Retry-After` rule is documented on the `/v1/status` row (`docs/spec-v1.md:202`).
+
+### Past-deadline behaviour (appsec 💭2)
+- `_remaining` (`app/delivery/dispatcher.py:133-137`) returns 30 once `until_mono - clock <= 0`. Otherwise it returns `min(3600, ceil(left))`, which is always ≥ 1, so dropping the `max(1, …)` floor is safe.
+- `sending_state` (l.139-149) then reports `paused_until = now() + 30 s`. The deadline test uses the monotonic clock. The displayed time uses the wall clock. This is correct, and wall-clock jumps cannot end or extend a pause.
+- The 503 (`SendingPausedError`, `app/core/errors.py:92-102`, `Retry-After` only, no time in the body) and `/v1/status` use the same `_remaining`, so they agree. `test_submit_raises_sending_paused_mid_pause` asserts both.
+- 💭 `sending_state` reads the clock twice (l.141 via `_remaining`, and l.146). If the deadline passes between the two reads, the result is `retry_after=1` with `paused_until = now+1 s`. This is still self-consistent and still in the future, so it is harmless.
+
+### Acceptance criteria
+- [x] AC1, AC1a, AC1b, AC2, AC2a, AC2b, AC2c, AC4, AC5, AC6, AC7, AC8: unchanged since attempt 1. The suite is green, and the attempt-1 evidence still holds.
+- [ ] AC1c / AC3 (one alert per pause and one on resume): fixed for a single transient probe, but a held mail still produces a false `resumed` when transients accumulate over several probes. See Issue 1.
+
+Scope: the 5 changed files are in plan section A or `work/`. There are no out-of-plan files. Section B / MAIL-005a was not reviewed.
+
+### Issues
+#### Issue 1 — 🔴 blocker — correctness (false "resumed" and a lost held mail during one outage; AC3, Q69)
+- **Where**: `app/delivery/dispatcher.py:333` and `:355-359`. The transient budget `transient` is counted per mail across pauses: it is never reset when a probe answers quota/auth.
+- **Expected**: The pause ends only when the probe shows sending works, or when *this probe's* transient retries run out (plan Assumptions l.348: "transient after its retries"). Q69 exists so that "a mail held through pauses would [not] fail". A quota answer between two transients shows the connection works, so it should start a fresh transient budget.
+- **Actual**: Reproduced with a scripted test on a scratch copy, outside the repo. Script `[quota, transient, quota, transient, quota, transient, quota, None]` on one held mail gives:
+  - The third transient (at the third hourly probe) exhausts the budget, so `m1` is marked **failed** (`attempt=6 kind=transient`).
+  - The `_resume()` at l.378 fires, so Ming gets alerts `['paused:quota', 'resumed:quota']` and `sending_state()` becomes `ok`, while Gmail is still answering quota.
+  - The next submit is accepted. The next mail probes at once, gets quota and opens a **new** pause with a new `paused` alert.
+
+  This is the same false "Sending resumed" / "Sending paused" pair as attempt-1 Issue 1. It only needs 3 network blips spread over the hourly probes of a ~24 h quota outage. The mail that would have gone out after the outage is also lost.
+- **Fix instruction**:
+  1. In the quota/auth branch (l.355-359), add `transient = 0` before `continue`. Each probe then gets the full transient budget, and `attempts` still counts every call.
+     - This keeps `test_quota_not_counted_in_transient_budget` valid: quota, transient×3 still fails, and quota, transient, transient, None is still sent with `attempts=4`.
+  2. Add `test_delivery_pause.py › test_transient_budget_resets_per_probe`:
+     - Script `[quota, transient, quota, transient, quota, transient, quota, None]` with `_gated` + `FakeAlertClient`. Release the hourly sleeps 4 times.
+     - Assert `m1` is `sent` with `attempts == 8`.
+     - Assert `client.events == ["paused:quota", "resumed:quota"]`.
+     - Assert the `mail_paused` repeats are `false, true, true, true`.
+  3. Run the mutation "remove `transient = 0`". The new test must fail on an assertion, not only through the `_settle` timeout.
+
+### Rules (CLAUDE.md)
+No violations found.
+- R1: no new log fields or alert content. `mail_retry`/`mail_failed` carry the same keys as before.
+- R6: no new env names.
+- R7: `SendingPausedError` is unchanged.
+- R8: no other repos touched.
+
+### Blockers from review agents
+<filled by the orchestrator from security-review.md>
+
+### Nits (do not block)
+- 💭 The suppressed-probe `_resume()` (`app/delivery/dispatcher.py:361`) has no test. Its mutation survives.
+  - In practice it cannot be reached. The allowlist is a `frozenset` checked at `submit` (`app/delivery/allowlist.py:10-30`), so a held mail that was accepted is never refused at send time.
+  - If it were removed, the next mail would probe at once anyway.
+  - Optional: a test that swaps `d._allowlist`/the wrapper allowlist mid-pause, or a comment saying the branch is defence in depth.
+- 💭 `docs/spec-v1.md:187` (`503 sending_paused` row) does not repeat the "`Retry-After` 30 once the deadline has passed" rule that the `/v1/status` row (l.202) states. Add "(30 once the deadline has passed and the probe is running)" for callers who only read §6.1.
+- 💭 Close during the transient backoff (code reading):
+  - `aclose` sees `_pause` set and skips the drain. `worker.cancel()` interrupts the backoff sleep. `_drop_all` marks the probe and the queue `dropped`. Alert tasks are cancelled.
+  - There is no `mail_resumed`/`resumed` alert, and the probe is not counted as failed. This is correct, and it is the same path as `test_aclose_during_pause_skips_drain`.
+  - `_drop` only touches `queued` records, so a probe already `sent` cannot be overwritten.
+
+### Follow-ups (out of scope)
+- Unchanged from attempt 1: MAIL-005a before P5. Q74 debt issue and the ming-todo for the deployment health check (Q67) are orchestrator tasks.
