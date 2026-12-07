@@ -45,3 +45,4 @@ MAIL-005 plan, section "B. Slice 2" (commits 5–6), on branch `ticket/MAIL-005`
 - 2026-12-07 — claude — IN_PROGRESS; MAIL-005 merged. Plan = MAIL-005 plan section B (approved) plus the scope additions above; implementer dispatched in `ticket/MAIL-005a`.
 - 2026-12-07 — claude — REVIEW; 3 code commits + impl-log (1249 passed). Draft PR #26; reviewer + appsec attempt 1 running.
 - 2026-12-07 — claude — review attempt 1 REWORK (🔴 alert_failed exc_type, 🟡 traceback locals), appsec PASS; rework 1 running.
+- 2026-12-07 — claude — review attempt 2 REWORK (🔴 stuck 503 re-opened by fix 5); decision: unconditional resume on internal error (a false resume self-corrects, a stuck pause does not); rework 2 running.
