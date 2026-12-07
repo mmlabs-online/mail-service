@@ -13,15 +13,18 @@ import asyncio
 import contextlib
 import itertools
 import logging
+import math
 import random
 import time
 from collections.abc import Awaitable, Callable
-from datetime import UTC, datetime
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from email.utils import format_datetime, make_msgid
 from typing import Literal
 
+from app.delivery.alerts import Alert, AlertClient
 from app.delivery.allowlist import AllowlistTransport, RecipientNotAllowed, recipient_allowed
-from app.delivery.errors import MailDeliveryError
+from app.delivery.errors import DeliveryErrorKind, MailDeliveryError
 from app.delivery.mail import OutboundMail
 from app.delivery.status import StatusRecord, StatusStore
 from app.delivery.transports import Transport
@@ -35,6 +38,8 @@ JITTER = 0.2
 PACING_SECONDS = 1.0
 MAX_MESSAGE_BYTES = 512 * 1024
 SHUTDOWN_DRAIN_SECONDS = 5.0
+PAUSE_SECONDS = 3600.0
+ALERT_TIMEOUT_SECONDS = 10.0
 _RANK = {"high": 0, "normal": 1}
 
 
@@ -52,6 +57,30 @@ class MessageTooLarge(ValueError):
     """The serialised message is over `MAX_MESSAGE_BYTES`; the text never names the message."""
 
 
+class SendingPaused(Exception):
+    """Sending is paused after a Gmail quota/auth refusal; not a `QueueFull`."""
+
+    def __init__(self, reason: Literal["quota", "auth"], retry_after: int) -> None:
+        super().__init__("sending paused")
+        self.reason: Literal["quota", "auth"] = reason
+        self.retry_after = retry_after
+
+
+@dataclass
+class _Pause:
+    reason: Literal["quota", "auth"]
+    until_mono: float
+    until_dt: datetime
+
+
+@dataclass(frozen=True)
+class SendingState:
+    kind: Literal["ok", "paused", "stopped"]
+    reason: Literal["quota", "auth"] | None = None
+    paused_until: datetime | None = None
+    retry_after: int | None = None
+
+
 class Dispatcher:
     def __init__(
         self,
@@ -65,6 +94,8 @@ class Dispatcher:
         now: Callable[[], datetime] = lambda: datetime.now(UTC),
         max_size: int = QUEUE_MAX,
         allowlist: frozenset[str] | None = None,
+        alert: AlertClient | None = None,
+        app_env: str = "local",
     ) -> None:
         # With an allowlist the dispatcher only ever holds the wrapper (D6, R5).
         self._allowlist = allowlist
@@ -86,10 +117,32 @@ class Dispatcher:
         self._worker: asyncio.Task[None] | None = None
         self._in_flight: tuple[str, str, str] | None = None  # (id, type, app), never the mail
         self._last_call = float("-inf")
+        self._pause: _Pause | None = None  # set and cleared only by the worker
+        self._alert_client = alert
+        self._app_env = app_env
+        self._alert_lock = asyncio.Lock()  # alerts go out in order
+        self._alert_tasks: set[asyncio.Task[None]] = set()
+        self._alert_skipped_logged = False
+
+    def _accepting(self) -> bool:
+        return not (
+            self._closing or self._stopped or (self._worker is not None and self._worker.done())
+        )
+
+    def _remaining(self, pause: _Pause) -> int:
+        return min(int(PAUSE_SECONDS), max(1, math.ceil(pause.until_mono - self._clock())))
+
+    def sending_state(self) -> SendingState:
+        if not self._accepting():
+            return SendingState("stopped")
+        pause = self._pause
+        if pause is None:
+            return SendingState("ok")
+        return SendingState("paused", pause.reason, pause.until_dt, self._remaining(pause))
 
     def submit(self, mail: OutboundMail) -> Literal["queued", "suppressed"]:
-        """Synchronous (no await). Raises `DispatcherClosed`/`QueueFull` or `ValueError`."""
-        if self._closing or self._stopped or (self._worker is not None and self._worker.done()):
+        """Synchronous (no await). Raises `QueueFull` (or closed), `SendingPaused`, `ValueError`."""
+        if not self._accepting():
             raise DispatcherClosed
         if mail.id in self._status:
             raise ValueError("duplicate message id")
@@ -102,6 +155,8 @@ class Dispatcher:
             raise ValueError("message not serialisable")
         if size > MAX_MESSAGE_BYTES:
             raise MessageTooLarge("message too large")
+        if self._pause is not None:
+            raise SendingPaused(self._pause.reason, self._remaining(self._pause))
         if self._allowlist is not None and not recipient_allowed(mail.to, self._allowlist):
             self._status.add(
                 StatusRecord(
@@ -190,7 +245,8 @@ class Dispatcher:
         self._closing = True
         worker, self._worker = self._worker, None  # a finished task keeps its traceback alive
         try:
-            if worker is not None and not worker.done():
+            # During a pause nothing can be sent, so there is nothing to drain.
+            if worker is not None and not worker.done() and self._pause is None:
                 with contextlib.suppress(TimeoutError):
                     await asyncio.wait_for(self._queue.join(), timeout)
         finally:
@@ -205,6 +261,13 @@ class Dispatcher:
                 # set, also when a stray cancel landed during the drain.
                 ref, self._in_flight = self._in_flight, None
                 self._drop_all(ref[0] if ref is not None else None)
+                await self._cancel_alerts()
+
+    async def _cancel_alerts(self) -> None:
+        tasks = list(self._alert_tasks)
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
 
     def _drop_all(self, in_flight_id: str | None) -> None:
         dropped = 0
@@ -258,13 +321,19 @@ class Dispatcher:
         record = self._status.get(mail.id)
         if record is None or record.status != "queued":
             return
-        for attempt in range(1, MAX_ATTEMPTS + 1):
-            # MAIL-005: the single pause check goes here.
+        attempt = 0  # every transport call, reported in `attempts`
+        transient = 0  # the retry budget: quota/auth pauses do not count (Q69)
+        while True:
+            pause = self._pause
+            if pause is not None:  # the single pause check; this mail is the probe after it
+                while (remaining := pause.until_mono - self._clock()) > 0:
+                    await self._sleep(remaining)
             wait = PACING_SECONDS - (self._clock() - self._last_call)
             if wait > 0:
                 await self._sleep(wait)
             self._last_call = self._clock()
-            kind: str | None = None
+            attempt += 1
+            kind: DeliveryErrorKind | None = None
             code: int | None = None
             suppressed = False
             try:
@@ -275,6 +344,13 @@ class Dispatcher:
                 kind, code = exc.kind, exc.smtp_code
             except RecipientNotAllowed:  # the wrapper refused before any send: never retried
                 suppressed = True
+            if kind in ("quota", "auth"):
+                # Kept queued, not failed: the same mail is the next probe.
+                self._status.update(mail.id, attempts=attempt, last_error_kind=kind)
+                self._enter_pause(kind)
+                continue
+            if self._pause is not None:  # any other answer ends the pause (Q65)
+                self._resume()
             if suppressed:
                 self._status.update(mail.id, status="suppressed")
                 self._log(logging.INFO, "mail_suppressed", mail)
@@ -283,17 +359,78 @@ class Dispatcher:
                 self._status.update(mail.id, status="sent", attempts=attempt, sent_at=self._now())
                 self._log(logging.INFO, "mail_sent", mail, attempt=attempt)
                 return
-            if kind == "transient" and attempt < MAX_ATTEMPTS:
-                self._status.update(mail.id, attempts=attempt, last_error_kind=kind)
-                self._log(logging.INFO, "mail_retry", mail, attempt=attempt, smtp_code=code)
-                delay = BACKOFF_SECONDS[attempt - 1] * (1 + JITTER * (2 * self._rand() - 1))
-                await self._sleep(delay)
-                continue
+            if kind == "transient":
+                transient += 1
+                if transient < MAX_ATTEMPTS:
+                    self._status.update(mail.id, attempts=attempt, last_error_kind=kind)
+                    self._log(logging.INFO, "mail_retry", mail, attempt=attempt, smtp_code=code)
+                    delay = BACKOFF_SECONDS[transient - 1] * (1 + JITTER * (2 * self._rand() - 1))
+                    await self._sleep(delay)
+                    continue
             self._status.update(mail.id, status="failed", attempts=attempt, last_error_kind=kind)
             self._log(
                 logging.WARNING, "mail_failed", mail, attempt=attempt, smtp_code=code, kind=kind
             )
             return
+
+    def _enter_pause(self, reason: Literal["quota", "auth"]) -> None:
+        until_mono = self._clock() + PAUSE_SECONDS
+        until_dt = self._now() + timedelta(seconds=PAUSE_SECONDS)
+        pause = self._pause
+        if pause is not None:  # a probe failed again: extend silently, no new alert
+            pause.reason, pause.until_mono, pause.until_dt = reason, until_mono, until_dt
+        else:
+            self._pause = _Pause(reason, until_mono, until_dt)  # state first, then the alert
+        self._log(
+            logging.WARNING,
+            "mail_paused",
+            reason=reason,
+            until=until_dt.astimezone(UTC).isoformat(timespec="seconds").replace("+00:00", "Z"),
+            repeat="true" if pause is not None else "false",
+        )
+        if pause is None:
+            self._alert(Alert("paused", reason, until_dt))
+
+    def _resume(self) -> None:
+        pause, self._pause = self._pause, None
+        if pause is None:
+            return
+        self._log(logging.INFO, "mail_resumed", reason=pause.reason)
+        self._alert(Alert("resumed", pause.reason))
+
+    def _alert(self, alert: Alert) -> None:
+        if self._alert_client is None:
+            if not self._alert_skipped_logged:
+                self._alert_skipped_logged = True
+                self._log(logging.INFO, "alert_skipped", reason="not_configured")
+            return
+        task = asyncio.create_task(self._send_alert(self._alert_client, alert))
+        self._alert_tasks.add(task)
+        task.add_done_callback(self._alert_tasks.discard)
+
+    async def _send_alert(self, client: AlertClient, alert: Alert) -> None:
+        """Never touches the pause; a failure is logged by class name only (R1)."""
+        async with self._alert_lock:
+            name: str | None = None
+            status: int | None = None
+            try:
+                async with asyncio.timeout(ALERT_TIMEOUT_SECONDS):
+                    await client.notify(alert)
+            except Exception as exc:
+                name = type(exc).__qualname__
+                raw = getattr(exc, "http_status", None)
+                status = raw if isinstance(raw, int) else None
+                del exc
+            if name is None:
+                self._log(logging.INFO, "alert_sent", alert_event=alert.event)
+            else:
+                self._log(
+                    logging.WARNING,
+                    "alert_failed",
+                    alert_event=alert.event,
+                    http_status=status,
+                    exc_type=name,
+                )
 
     def _log(
         self,
@@ -303,7 +440,11 @@ class Dispatcher:
         *,
         attempt: int | None = None,
         smtp_code: int | None = None,
-        reason: Literal["shutdown", "queue_full"] | None = None,
+        reason: Literal["shutdown", "queue_full", "quota", "auth", "not_configured"] | None = None,
+        until: str | None = None,
+        repeat: Literal["true", "false"] | None = None,
+        alert_event: Literal["paused", "resumed"] | None = None,
+        http_status: int | None = None,
         count: int | None = None,
         kind: str | None = None,
         exc_type: str | None = None,
@@ -316,6 +457,10 @@ class Dispatcher:
             ("attempt", attempt),
             ("smtp_code", smtp_code),
             ("reason", reason),
+            ("until", until),
+            ("repeat", repeat),
+            ("event", alert_event),
+            ("http_status", http_status),
             ("count", count),
             ("kind", kind),
             ("exc_type", exc_type),

@@ -284,7 +284,7 @@ async def test_backoff_jitter_bounds(h: Harness, rand: float, expected: list[flo
     assert BACKOFF_SECONDS == (2.0, 8.0)
 
 
-@pytest.mark.parametrize("kind", ["permanent", "quota", "auth"])
+@pytest.mark.parametrize("kind", ["permanent"])
 async def test_not_retried(h: Harness, kind: str) -> None:
     t = FakeTransport([_fail(kind, 550)])
     d = h.make(t)
@@ -475,7 +475,21 @@ async def test_quit_failure_after_delivery_is_sent(h: Harness) -> None:
 
 
 KEY_RE = re.compile(r"(?<![\w=])(\w+)=")
-ALLOWED_KEYS = {"id", "type", "app", "attempt", "smtp_code", "reason", "count", "kind", "exc_type"}
+ALLOWED_KEYS = {
+    "id",
+    "type",
+    "app",
+    "attempt",
+    "smtp_code",
+    "reason",
+    "count",
+    "kind",
+    "exc_type",
+    "until",
+    "repeat",
+    "event",
+    "http_status",
+}
 
 
 async def _scenario(h: Harness, name: str) -> list[Dispatcher]:
@@ -483,8 +497,8 @@ async def _scenario(h: Harness, name: str) -> list[Dispatcher]:
         "sent": [None],
         "retry": [_fail("transient", 451), None],
         "permanent": [_fail("permanent", 550)],
-        "quota": [_fail("quota", 550)],
-        "auth": [_fail("auth", 535)],
+        "quota": [_fail("quota", 550), None],
+        "auth": [_fail("auth", 535), None],
         "internal": [_internal],
         "shutdown": ["block"],
     }
@@ -576,13 +590,13 @@ async def test_sentinel_never_leaks(
 
 
 async def test_log_keys_whitelist(h: Harness, caplog: pytest.LogCaptureFixture) -> None:
-    for name in ("retry", "permanent", "internal", "shutdown", "queue_full"):
+    for name in ("retry", "permanent", "quota", "auth", "internal", "shutdown", "queue_full"):
         await _scenario(h, name)
         h.store = StatusStore(now=lambda: NOW)
     lines = [r.getMessage() for r in caplog.records if r.name == "app.delivery.dispatcher"]
     assert lines
     for line in lines:
-        assert line.startswith("mail_")
+        assert line.startswith(("mail_", "alert_"))
         assert set(KEY_RE.findall(line)) <= ALLOWED_KEYS
 
 
