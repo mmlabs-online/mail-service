@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| State | BACKLOG |
+| State | PLANNING |
 | Priority | P3 |
 | Size | XS |
 | Areas | api |
@@ -11,7 +11,7 @@
 | Needs Ming | — |
 | Attempts | 0 |
 | Created | 2026-12-06 |
-| Claimed by | — |
+| Claimed by | claude@2026-12-07T02:18:44Z |
 | PR | — |
 
 ## Goal
@@ -33,3 +33,4 @@ MAIL-004 appsec 🟢2 (`work/tickets/MAIL-004/security-review.md`); Ming 2026-12
 
 ## Handoff
 - 2026-12-06 — claude — BACKLOG; created from MAIL-004 appsec 🟢2. API change, so a plan-approval gate.
+- 2026-12-07 — claude — PLANNING (batch 2026-12-07-1); claimed.

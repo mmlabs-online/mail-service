@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| State | BACKLOG |
+| State | PLANNING |
 | Priority | P2 |
 | Size | S |
 | Areas | api, security |
@@ -11,7 +11,7 @@
 | Needs Ming | — |
 | Attempts | 0 |
 | Created | 2026-12-06 |
-| Claimed by | — |
+| Claimed by | claude@2026-12-07T02:18:44Z |
 | PR | — |
 
 ## Goal
@@ -35,3 +35,4 @@ spaceM#94; MAIL-004 plan Q50 (deferred to this ticket); MAIL-007b appsec 🟢4; 
 
 ## Handoff
 - 2026-12-06 — claude — BACKLOG; created from MAIL-004 Q50 (Ming: defaults). Touches High paths (`app/**`).
+- 2026-12-07 — claude — PLANNING (batch 2026-12-07-1); claimed.
