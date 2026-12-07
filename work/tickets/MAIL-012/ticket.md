@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| State | PLANNING |
+| State | IN_PROGRESS |
 | Priority | P2 |
 | Size | S |
 | Areas | api, security |
@@ -31,8 +31,9 @@ spaceM#94; MAIL-004 plan Q50 (deferred to this ticket); MAIL-007b appsec 🟢4; 
 - [ ] spaceM#94 closed with the PR link.
 
 ## Notes / answers from Ming
-—
+- Plan approved (2026-12-07, batch 2026-12-07-1); Q80–Q82 defaults.
 
 ## Handoff
 - 2026-12-06 — claude — BACKLOG; created from MAIL-004 Q50 (Ming: defaults). Touches High paths (`app/**`).
 - 2026-12-07 — claude — PLANNING (batch 2026-12-07-1); claimed.
+- 2026-12-07 — claude — plan approved. Implementer dispatched.
