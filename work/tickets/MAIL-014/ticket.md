@@ -1,0 +1,49 @@
+# MAIL-014: Record each release in the org-admin-api release log
+
+| Field | Value |
+|---|---|
+| State | BACKLOG |
+| Priority | P2 |
+| Size | XS |
+| Areas | security |
+| Gate | plan-approval |
+| Depends on | MAIL-001b; org-admin-api ADM-034, ADM-037 (MERGED) |
+| Needs Ming | Register app `mail-service` in org-admin-api and issue its `releases` credential as `MMLABS_RELEASE_CREDENTIAL` in Environment `release` (like org-admin-api M-2) |
+| Attempts | 0 |
+| Created | 2026-12-07 |
+| Claimed by | — |
+| PR | — |
+
+## Goal
+Every mail-service release is recorded in the org-admin-api release log (git sha, image digest, merged PRs),
+so it appears with the other apps on the admin-pan Releases screen.
+
+## Scope reference
+- org-admin-api `docs/release-log.md` (App write, changes from merged PRs, copy-paste workflow step).
+- Same job as org-admin-api / admin-pan / simap `release.yml` → `release-log` + `.github/scripts/release_log.py`.
+
+## Scope
+- `release-log` job in `.github/workflows/release.yml`: `needs: release`, Environment `release`,
+  `continue-on-error: true`, app key `mail-service`.
+- Copy `.github/scripts/release_log.py` (org-admin-api version, incl. ADM-064/065 fixes).
+
+## Out of scope
+- The deploy report (deployment repo, org-admin-api ADM-066; needs `deploy-mail-service.yml` to exist).
+
+## Acceptance criteria
+- [ ] The job sends `PUT /api/v1/apps/mail-service/releases/production/vX.Y.Z` with git sha, image digest,
+      deployment PR URL and the PRs merged since the previous tag.
+- [ ] Missing secret → `::notice::`; non-2xx or body error → `::warning::`; the release never fails.
+- [ ] The credential reaches curl only through a 0600 header file; only the HTTP status is printed (R1).
+- [ ] First real release logs `recorded (HTTP 201)`.
+
+## Technical notes
+- Files: `.github/workflows/release.yml` (High path → plan approval), `.github/scripts/release_log.py`.
+
+## Test plan
+- Manual: first `release/X.Y.Z` push; read the `release-log` job log.
+
+## Notes / answers from Ming
+
+## Handoff
+- 2026-12-07 — claude — BACKLOG; created from the cross-app release-log audit.
