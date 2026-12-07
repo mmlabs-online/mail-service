@@ -44,3 +44,28 @@ None. (This impl-log only.)
 ### Scope self-check
 - Could the diff be smaller? No: ≈180 lines are the verbatim script, ≈230 the adapted reference test, ≈85 workflow, ≈200 new workflow test.
 - Diff size: see `git diff --stat 6da58dc..HEAD`.
+
+## Rework 1 — 2026-12-07
+Fixes the review should-fixes (reviewer 🟡1, appsec 🟡1-3, appsec 💭4-5) and the orchestrator decision on credential isolation.
+
+### Files touched
+- `.github/workflows/release.yml` — required because appsec 🟡1: the credential now lives in a separate job on a fresh runner.
+  - `release-log` (build): no Environment, no credential, exposes `ok` and `body` (one-line compact JSON, at most 100000 chars) as job outputs; the body file is deleted before the step ends. Emits `::warning::` when `DEPLOYMENT_PR` is empty (🟡3).
+  - `release-log-send` (new): `needs: [prepare, release-log]`, Environment `release`, `continue-on-error`, `permissions: {}`, 5 min, no checkout, one inline step. Order: notice if credential empty, warning if body empty, tag re-check, CR/LF/space guard on the credential (💭5), `umask 077`, `/usr/bin/mktemp` + trap, `/usr/bin/curl -q -sS --proto '=https' ... --data-binary @body -H @hdr -o /dev/null -w '%{http_code}'`.
+  - Comments reworded (isolation is the separate job; M-6 ruleset stays the real control). "or as repository secret(s)" removed at the three places (🟡2); presence-check logic unchanged.
+- `tests/test_release_workflow.py` — required for reviewer 🟡1 and the new structure: build/send wiring tests, curl hardening test, `test_build_then_send`, 0600-on-disk test, planted `~/.curlrc` + PATH test (with an unguarded control run), CR/LF credential, notice/warning paths.
+- `.github/scripts/release_log.py` — unchanged (byte-identical).
+
+### Checks
+- `make check` exit 0: ruff clean, mypy clean, `1317 passed, 1 xfailed`.
+- `actionlint v1.7.7` (`go install` worked) on `release.yml`: exit 0, no findings.
+- Mutations on a scratch copy (removed), each fails at least one test: `--out "$BODY.x"`, deleting `--deployment-pr`, dropping `-q`, `curl` without `/usr/bin/`, dropping `-o /dev/null`, `--data-binary`→`--data`, send `permissions` not `{}`, credential in build env, `GH_TOKEN` in send env, a checkout step in send, removing the CR/LF guard, removing the deployment-PR warning.
+
+### Out-of-plan files
+None.
+
+### Follow-ups
+- Backport `debt` issue (orchestrator): describe the two-job design (separate job, no checkout, `-q`), not a two-step split.
+
+### Scope self-check
+Only the workflow job, its tests and this log changed.
