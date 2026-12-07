@@ -42,3 +42,13 @@ Machine identifiers that are not free text (calechip `org_code`, `event.id`, `gu
 
 ## D12 — Addendum to D2/D7: `mail_type_unconfigured` (2026-12-06, Ming, batch 2026-12-05-1 Q57)
 When compose refuses a type because its app has no usable origin (D3, 503 `service_unavailable` with `Retry-After: 30`), it logs one WARNING `mail_type_unconfigured type=<TYPE> app=<app>`. Both values come from the registry, never from the request. Same rules as D7: never an address, data, subject or exception message. Closes spaceM#96 item 1 with MAIL-004a.
+
+## D13 — Addendum to D2/D7/D11: pause and alert log events (2026-12-07, Ming, batch 2026-12-05-1 Q68)
+MAIL-005/MAIL-005a add these log events:
+- `mail_paused reason=<quota|auth> until=<UTC ISO time> repeat=<true|false>` (WARNING);
+- `mail_resumed reason=` (INFO);
+- `alert_sent event=` (INFO);
+- `alert_failed event= http_status= exc_type=` (WARNING; `http_status` or `exc_type` may be empty);
+- `alert_skipped reason=not_configured` (INFO, once per process).
+
+Same rules as D2/D7/D11: never message text, address, data, SMTP reply, URL or token. An alert's text is a fixed template and is never logged.

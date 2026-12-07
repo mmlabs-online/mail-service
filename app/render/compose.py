@@ -44,6 +44,8 @@ def compose(
             for e in exc.errors(include_url=False, include_input=False, include_context=False)
         ]
         raise InvalidDataError(details) from None
+    # Before any link is built: a hook the walker cannot see must not rewrite an identifier (D10).
+    registry.recheck_identifiers(type_name, model)
     bad = check_links(model, mail_type.link_fields, origins.get(mail_type.app, ()))
     if bad:
         raise LinkNotAllowedError([{"field": f, "reason": "origin_not_allowed"} for f in bad])

@@ -14,11 +14,16 @@ from pydantic import (
     Field,
     HttpUrl,
     PlainValidator,
+    PrivateAttr,
     SecretStr,
     WrapValidator,
+    computed_field,
     constr,
     create_model,
+    field_serializer,
     field_validator,
+    model_serializer,
+    model_validator,
 )
 
 from app.mail.text import PlainText
@@ -232,14 +237,139 @@ class _ShowInput(MailData):
 
 @pytest.mark.parametrize("bad", [_AllowExtra, _ShowInput])
 def test_model_config_checked_top_level(test_renderer: Renderer, bad: type[MailData]) -> None:
-    with pytest.raises(RegistryError, match=r"<root> must keep extra='forbid'"):
+    with pytest.raises(RegistryError, match=r"<root> must not change model_config"):
         build_registry([_t(data=bad, link_fields=())], test_renderer)
 
 
 @pytest.mark.parametrize("bad", [_AllowExtra, _ShowInput])
 def test_model_config_checked_nested(test_renderer: Renderer, bad: type[MailData]) -> None:
     data = _model(event=(bad, ...))
-    with pytest.raises(RegistryError, match=r"data model event must keep extra='forbid'"):
+    with pytest.raises(RegistryError, match=r"data model event must not change model_config"):
+        build_registry([_t(data=data, link_fields=())], test_renderer)
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"str_strip_whitespace": True},
+        {"coerce_numbers_to_str": True},
+        {"frozen": False},
+        {"extra": "allow"},
+    ],
+    ids=["strip_whitespace", "coerce_numbers", "not_frozen", "extra_allow"],
+)
+def test_model_config_must_equal_mail_data(
+    test_renderer: Renderer, overrides: dict[str, Any]
+) -> None:
+    cfg = ConfigDict(**{**dict(MailData.model_config), **overrides})  # type: ignore[typeddict-item]
+    data = create_model("Cfg", __base__=MailData, n=(int, 1))
+    data.model_config = cfg
+    data.model_rebuild(force=True)
+    with pytest.raises(
+        RegistryError, match=r"SIMAP_X: data model <root> must not change model_config"
+    ):
+        build_registry([_t(data=data, link_fields=())], test_renderer)
+
+
+# --- plain-Python overrides (MAIL-007c, appsec A): refused on every model in the walk ----------
+
+
+class _GetattrSub(MailData):
+    n: int = 1
+
+    def __getattribute__(self, key: str) -> Any:
+        return object.__getattribute__(self, key)
+
+
+class _Mixin:
+    def __getattribute__(self, key: str) -> Any:
+        return object.__getattribute__(self, key)
+
+
+class _MixinSub(_Mixin, MailData):
+    n: int = 1
+
+
+class _CoreSchema(MailData):
+    n: int = 1
+
+    @classmethod
+    def __get_pydantic_core_schema__(cls, source: Any, handler: Any) -> Any:
+        return handler(source)
+
+
+class _Dump(MailData):
+    n: int = 1
+
+    def model_dump(self, **kwargs: Any) -> dict[str, Any]:
+        return {}
+
+
+class _Validate(MailData):
+    n: int = 1
+
+    @classmethod
+    def model_validate(cls, obj: Any, **kwargs: Any) -> Any:
+        return super().model_validate(obj, **kwargs)
+
+
+_REAL_DICT = BaseModel.__dict__["__dict__"]
+
+
+class _DictProp(MailData):
+    n: int = 1
+
+    # A pass-through property: pydantic-core's serializer would read whatever it returns.
+    __dict__ = property(_REAL_DICT.__get__, _REAL_DICT.__set__)  # type: ignore[assignment]
+
+
+class _OnComplete(MailData):
+    n: int = 1
+
+    @classmethod
+    def __pydantic_on_complete__(cls) -> None:  # could swap `__pydantic_serializer__`
+        return None
+
+
+class _InitSubParent(MailData):
+    @classmethod
+    def __pydantic_init_subclass__(cls, **kwargs: Any) -> None:
+        return None
+
+
+class _InitSubChild(_InitSubParent):
+    n: int = 1
+
+
+@pytest.mark.parametrize(
+    ("bad", "key"),
+    [
+        (_GetattrSub, "__getattribute__"),
+        (_MixinSub, "__getattribute__"),
+        (_CoreSchema, "__get_pydantic_core_schema__"),
+        (_Dump, "model_dump"),
+        (_Validate, "model_validate"),
+        (_DictProp, "__dict__"),
+        (_OnComplete, "__pydantic_on_complete__"),
+        (_InitSubChild, "__pydantic_init_subclass__"),
+    ],
+    ids=[
+        "getattribute",
+        "mixin_getattribute",
+        "core_schema",
+        "model_dump",
+        "model_validate",
+        "dict_property",
+        "on_complete",
+        "init_subclass",
+    ],
+)
+@pytest.mark.parametrize("nested", [False, True], ids=["top", "nested"])
+def test_plain_python_overrides_refused(
+    test_renderer: Renderer, bad: type[MailData], key: str, nested: bool
+) -> None:
+    data = _wrap_in_event(bad) if nested else bad
+    with pytest.raises(RegistryError, match=rf"SIMAP_X: data model {bad.__name__} overrides {key}"):
         build_registry([_t(data=data, link_fields=())], test_renderer)
 
 
@@ -298,3 +428,91 @@ def test_decorator_validators_refused(test_renderer: Renderer, mode: str) -> Non
     )
     with pytest.raises(RegistryError, match=r"plain or wrap field validator"):
         build_registry([_t(data=data, link_fields=())], test_renderer)
+
+
+# --- model hooks (MAIL-007c, Q61): refused on every model in the walk -------------------------
+
+
+def _hook_model(kind: str) -> type[MailData]:
+    namespace: dict[str, Any] = {
+        "__annotations__": {"name": PlainText},
+        "name": Field(max_length=5),
+    }
+    if kind == "post_init":
+
+        def model_post_init(self: Any, context: Any) -> None:
+            return None
+
+        namespace["model_post_init"] = model_post_init
+    elif kind == "private_attr":
+        namespace["__annotations__"]["_cache"] = int
+        namespace["_cache"] = PrivateAttr(default=0)
+    elif kind == "wrap_validator":
+
+        def wrap(cls: Any, value: Any, handler: Any) -> Any:
+            return handler(value)
+
+        namespace["wrap"] = model_validator(mode="wrap")(classmethod(wrap))
+    elif kind == "computed_field":
+        shout = property(lambda self: self.name.upper())
+        namespace["shout"] = computed_field(return_type=str)(shout)
+    elif kind == "model_serializer":
+        namespace["ser"] = model_serializer(lambda self: {"name": self.name})
+    elif kind == "field_serializer":
+        namespace["ser"] = field_serializer("name")(lambda self, value: value)
+    else:
+        raise AssertionError(kind)
+    return type("Hooked", (MailData,), namespace)
+
+
+def _wrap_in_event(inner: type[MailData]) -> type[MailData]:
+    return create_model("Outer", __base__=MailData, event=(inner, ...))
+
+
+@pytest.mark.parametrize(
+    ("kind", "nested", "hook"),
+    [
+        ("post_init", False, "model_post_init"),
+        ("private_attr", False, "private attributes"),
+        ("wrap_validator", False, "wrap model validator"),
+        ("post_init", True, "model_post_init"),
+    ],
+    ids=["post_init", "private_attr", "wrap_validator", "nested_post_init"],
+)
+def test_model_hooks_refused(test_renderer: Renderer, kind: str, nested: bool, hook: str) -> None:
+    data = _hook_model(kind)
+    data = _wrap_in_event(data) if nested else data
+    with pytest.raises(RegistryError, match=rf"data model Hooked has a .*{hook}"):
+        build_registry([_t(data=data, link_fields=())], test_renderer)
+
+
+@pytest.mark.parametrize(
+    ("kind", "nested", "hook"),
+    [
+        ("computed_field", False, "computed field"),
+        ("model_serializer", False, "model serializer"),
+        ("field_serializer", False, "field serializer"),
+        ("computed_field", True, "computed field"),
+    ],
+    ids=["computed_field", "model_serializer", "field_serializer", "nested_computed_field"],
+)
+def test_serializer_hooks_refused(
+    test_renderer: Renderer, kind: str, nested: bool, hook: str
+) -> None:
+    data = _hook_model(kind)
+    data = _wrap_in_event(data) if nested else data
+    with pytest.raises(RegistryError, match=rf"data model Hooked has a {hook}"):
+        build_registry([_t(data=data, link_fields=())], test_renderer)
+
+
+def test_before_model_validator_allowed(test_renderer: Renderer) -> None:
+    def before(cls: Any, value: Any) -> Any:
+        return value
+
+    namespace = {
+        "__annotations__": {"name": PlainText},
+        "name": Field(max_length=5),
+        "before": model_validator(mode="before")(classmethod(before)),
+    }
+    data = type("M", (MailData,), namespace)
+    build_registry([_t(data=data, link_fields=())], test_renderer)

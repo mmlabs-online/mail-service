@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| State | PLANNING |
+| State | IN_PROGRESS |
 | Priority | P1 |
 | Size | S |
 | Areas | api, security |
@@ -49,8 +49,9 @@ docs/spec-v1.md §7.1 (pause), §7.3, §6.2 (`/v1/status`), §8 (`ALERT_ZALO_*`)
 - Manual: force `quota` with a fake transport in local and watch `/v1/status`
 
 ## Notes / answers from Ming
-—
+- 2026-12-07 — plan approved, Q63–Q75 defaults (batch 2026-12-05-1). Split: this ticket is slice 1 (plan commits 1–4: pause, 503 `sending_paused`, `/v1/status`, ready degraded, with a no-op alert hook); the Zalo client is MAIL-005a. D13 covers the new log events.
 
 ## Handoff
 - 2026-12-04 — claude — BACKLOG; created from the spec §10 plan (spaceM debt issue #82). Gate `plan-approval`: touches High paths (`app/**`).
 - 2026-12-06 — claude — PLANNING (batch 2026-12-05-1); claimed. MAIL-004 merged, hotspot clear.
+- 2026-12-07 — claude — IN_PROGRESS; plan approved (Q63–Q75 defaults), slice 1 only; implementer dispatched in `ticket/MAIL-005`.
