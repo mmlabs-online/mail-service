@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| State | REVIEW |
+| State | DONE |
 | Priority | P2 |
 | Size | S |
 | Areas | api, security |
@@ -38,3 +38,4 @@ spaceM#94; MAIL-004 plan Q50 (deferred to this ticket); MAIL-007b appsec 🟢4; 
 - 2026-12-07 — claude — PLANNING (batch 2026-12-07-1); claimed.
 - 2026-12-07 — claude — plan approved. Implementer dispatched.
 - 2026-12-07 — claude — REVIEW; 2 code commits + impl-log (1280 passed). Draft PR #27; reviewer + appsec attempt 1 running.
+- 2026-12-07 — claude — DONE; reviewer PASS, appsec PASS; tests-only follow-up for the review 🟡. PR #27 ready; High tier, Ming merges or instructs (D19). Close spaceM#94 after merge.
