@@ -29,8 +29,9 @@ MAIL-004 appsec 🟢2 (`work/tickets/MAIL-004/security-review.md`); Ming 2026-12
 - [ ] Another app reusing the same key text never sees the first app's id.
 
 ## Notes / answers from Ming
-—
+- Plan approved (2026-12-07, batch 2026-12-07-1); Q76–Q77 defaults.
 
 ## Handoff
 - 2026-12-06 — claude — BACKLOG; created from MAIL-004 appsec 🟢2. API change, so a plan-approval gate.
 - 2026-12-07 — claude — PLANNING (batch 2026-12-07-1); claimed.
+- 2026-12-07 — claude — plan approved. Waits for MAIL-012 to merge (shared lines in errors.py and spec §6.1).
