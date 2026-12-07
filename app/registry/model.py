@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 from enum import Enum
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 import annotated_types
 from jinja2 import Template, TemplateSyntaxError
@@ -21,6 +21,8 @@ from pydantic import (
     HttpUrl,
     PlainValidator,
     StringConstraints,
+    TypeAdapter,
+    ValidationError,
     WrapValidator,
 )
 
@@ -30,6 +32,7 @@ from app.mail.text import is_own_validator, is_plain_text
 from app.mail.types import Priority
 from app.render.env import Renderer
 
+_MISSING: Any = object()
 _NAME_RE = re.compile(r"^[A-Z][A-Z0-9]*(_[A-Z0-9]+)+$")
 
 
@@ -59,10 +62,28 @@ class MailType:
 
 
 @dataclass(frozen=True, slots=True)
+class _IdentifierLeaf:
+    """One identifier field, as a path of (attribute, may be None, exact class or None).
+
+    The class is the nested data model the attribute must hold; the leaf step has none.
+    """
+
+    path: tuple[tuple[str, bool, type[MailData] | None], ...]
+    adapter: TypeAdapter[str]
+
+
+@dataclass(frozen=True, slots=True)
+class _Walk:
+    urls: set[str]
+    identifiers: tuple[_IdentifierLeaf, ...]
+
+
+@dataclass(frozen=True, slots=True)
 class _Entry:
     mail_type: MailType
     subject: Template
     schema: dict[str, Any]
+    identifiers: tuple[_IdentifierLeaf, ...]
 
 
 def _unwrap(annotation: Any) -> tuple[Any, bool]:
@@ -87,11 +108,9 @@ def _compiles(pattern: str) -> bool:
     return True
 
 
-_IDENTIFIER_METADATA = (
-    StringConstraints,
-    annotated_types.MaxLen,
-    annotated_types.MinLen,
-    type(IDENTIFIER),
+# Exact types, not subclasses: a subclass could override its own core schema and rewrite the value.
+_IDENTIFIER_METADATA = frozenset(
+    {StringConstraints, annotated_types.MaxLen, annotated_types.MinLen, type(IDENTIFIER)}
 )
 
 
@@ -116,32 +135,95 @@ def _check_identifier(name: str, path: str, metadata: list[Any]) -> None:
         raise RegistryError(
             f"{name}: identifier field {path} needs an anchored ASCII pattern and max_length"
         )
-    if not all(isinstance(m, _IDENTIFIER_METADATA) for m in metadata):
+    foreign = [m for m in metadata if type(m) not in _IDENTIFIER_METADATA]
+    if foreign:
         # An `AfterValidator` or any object with its own core schema could rewrite the value.
         raise RegistryError(
-            f"{name}: identifier field {path} must not carry a validator or other metadata"
+            f"{name}: identifier field {path} must not carry a validator or other metadata "
+            f"({type(foreign[0]).__name__})"
         )
 
 
-def _leaf_paths(model: type[MailData], prefix: str, name: str, seen: frozenset[Any]) -> set[str]:
-    """Default-deny walk of a data model: returns the HttpUrl paths, raises on any other leaf."""
+# Own attributes that pydantic or Python set on a model class themselves (`__pydantic_*__` too).
+_OWN_OK = frozenset(
+    {
+        "model_config", "model_fields", "model_computed_fields", "__hash__", "__module__",
+        "__qualname__", "__doc__", "__annotations__", "__class_vars__", "__private_attributes__",
+        "__signature__", "__abstractmethods__", "_abc_impl", "__parameters__", "__orig_bases__",
+        "__firstlineno__", "__static_attributes__",
+        # Data pydantic itself sets on every model class. Its hooks (`__pydantic_on_complete__`,
+        # `__pydantic_init_subclass__`) are deliberately not here: they can swap the serializer.
+        "__pydantic_complete__", "__pydantic_computed_fields__", "__pydantic_core_schema__",
+        "__pydantic_custom_init__", "__pydantic_decorators__", "__pydantic_extra_info__",
+        "__pydantic_fields__", "__pydantic_generic_metadata__", "__pydantic_parent_namespace__",
+        "__pydantic_post_init__", "__pydantic_serializer__", "__pydantic_setattr_handlers__",
+        "__pydantic_validator__",
+    }
+)  # fmt: skip
+
+
+def _check_overrides(model: type[MailData], name: str) -> None:
+    """Refuse plain-Python overrides of pydantic or attribute-access behaviour (appsec 🟢A).
+
+    A `__getattribute__`, `model_dump`, `__get_pydantic_core_schema__` ... could show the
+    re-check one value and the template another, or put an excluded token back in the context.
+    """
+    for cls in model.__mro__:
+        if cls in MailData.__mro__:
+            continue
+        for key in vars(cls):
+            if key in _OWN_OK:
+                continue
+            if key in ("__dict__", "__weakref__") and isinstance(
+                vars(cls)[key], types.GetSetDescriptorType
+            ):
+                continue  # Python's own slot on a plain mixin, not a property
+            if hasattr(BaseModel, key):
+                raise RegistryError(f"{name}: data model {model.__name__} overrides {key}")
+
+
+def _check_hooks(model: type[MailData], name: str) -> None:
+    """Refuse model-level hooks that can rewrite or re-expose a value after its checks (Q61)."""
+    decorators = model.__pydantic_decorators__
+    hook = None
+    if model.__pydantic_post_init__ is not None:
+        hook = "model_post_init or private attributes"
+    elif any(d.info.mode == "wrap" for d in decorators.model_validators.values()):
+        hook = "wrap model validator"
+    elif decorators.computed_fields:
+        hook = "computed field"
+    elif decorators.model_serializers:
+        hook = "model serializer"
+    elif decorators.field_serializers:
+        hook = "field serializer"
+    if hook is not None:
+        raise RegistryError(f"{name}: data model {model.__name__} has a {hook}")
+    _check_overrides(model, name)
+
+
+def _leaf_paths(model: type[MailData], prefix: str, name: str, seen: frozenset[Any]) -> _Walk:
+    """Default-deny walk of a data model.
+
+    Returns the HttpUrl paths and the identifier leaves; raises on any other leaf.
+    """
     seen = seen | {model}
     where = prefix.rstrip(".") or "<root>"
-    config = model.model_config
-    if config.get("extra") != "forbid" or config.get("hide_input_in_errors") is not True:
-        raise RegistryError(
-            f"{name}: data model {where} must keep extra='forbid' and hide_input_in_errors=True"
-        )
+    if dict(model.model_config) != dict(MailData.model_config):
+        # Any change (extra, frozen, str_strip_whitespace, coerce_numbers_to_str, ...) could
+        # normalise or repair an identifier instead of refusing it (D10).
+        raise RegistryError(f"{name}: data model {where} must not change model_config")
+    _check_hooks(model, name)
     if any(
         d.info.mode in ("plain", "wrap")
         for d in model.__pydantic_decorators__.field_validators.values()
     ):
         raise RegistryError(f"{name}: data model {where} has a plain or wrap field validator")
     found: set[str] = set()
+    leaves: list[_IdentifierLeaf] = []
     identifiers: set[str] = set()
     for field_name, info in model.model_fields.items():
         path = f"{prefix}{field_name}"
-        inner, _ = _unwrap(info.annotation)
+        inner, optional = _unwrap(info.annotation)
         metadata = list(info.metadata)
         if typing.get_origin(inner) is typing.Annotated:
             inner, *extra = typing.get_args(inner)
@@ -157,6 +239,11 @@ def _leaf_paths(model: type[MailData], prefix: str, name: str, seen: frozenset[A
         elif inner is str and is_identifier(metadata):
             _check_identifier(name, path, metadata)
             identifiers.add(field_name)
+            adapter: TypeAdapter[str] = TypeAdapter(
+                Annotated[(str, *metadata)],
+                config=ConfigDict(hide_input_in_errors=True),
+            )
+            leaves.append(_IdentifierLeaf(((field_name, optional, None),), adapter))
         elif inner is str and is_plain_text(metadata):
             limits = [m.max_length for m in metadata if isinstance(m, annotated_types.MaxLen)]
             if not limits:
@@ -168,7 +255,20 @@ def _leaf_paths(model: type[MailData], prefix: str, name: str, seen: frozenset[A
         elif isinstance(inner, type) and issubclass(inner, MailData):
             if inner in seen:
                 raise RegistryError(f"{name}: recursive data models are not supported ({path})")
-            found |= _leaf_paths(inner, f"{path}.", name, seen)
+            walk = _leaf_paths(inner, f"{path}.", name, seen)
+            found |= walk.urls
+            if walk.identifiers:
+                # A rewrite of the nested model would bypass its own identifier checks (Q62).
+                if metadata:
+                    raise RegistryError(
+                        f"{name}: field {path} holds an identifier and must not carry a validator "
+                        f"or other metadata ({type(metadata[0]).__name__})"
+                    )
+                identifiers.add(field_name)
+                leaves.extend(
+                    _IdentifierLeaf(((field_name, optional, inner), *leaf.path), leaf.adapter)
+                    for leaf in walk.identifiers
+                )
         elif not (
             any(inner is s for s in _SCALARS)
             or typing.get_origin(inner) is Literal
@@ -180,7 +280,7 @@ def _leaf_paths(model: type[MailData], prefix: str, name: str, seen: frozenset[A
         for d in model.__pydantic_decorators__.field_validators.values()
     ):
         raise RegistryError(f"{name}: data model {where} has a field validator on an identifier")
-    return found
+    return _Walk(found, tuple(leaves))
 
 
 class Registry:
@@ -202,7 +302,8 @@ class Registry:
             raise RegistryError(f"{name}: app does not match the name prefix")
         if not (isinstance(mail_type.data, type) and issubclass(mail_type.data, MailData)):
             raise RegistryError(f"{name}: data must subclass MailData")
-        self._check_links(mail_type)
+        walk = _leaf_paths(mail_type.data, "", name, frozenset())
+        self._check_links(mail_type, walk.urls)
         try:
             self._renderer.check(mail_type)
             subject = self._renderer.compile_subject(mail_type.subject)
@@ -211,17 +312,57 @@ class Registry:
         except TemplateSyntaxError:
             raise RegistryError(f"{name}: template syntax error") from None
         schema = mail_type.data.model_json_schema(mode="validation")
-        self._entries[name] = _Entry(mail_type, subject, schema)
+        self._entries[name] = _Entry(mail_type, subject, schema, walk.identifiers)
 
     @staticmethod
-    def _check_links(mail_type: MailType) -> None:
+    def _check_links(mail_type: MailType, urls: set[str]) -> None:
         name = mail_type.name
-        urls = _leaf_paths(mail_type.data, "", name, frozenset())
         for path in mail_type.link_fields:
             if path not in urls:
                 raise RegistryError(f"{name}: link field {path} is not a URL field")
         for path in sorted(urls - set(mail_type.link_fields)):
             raise RegistryError(f"{name}: URL field {path} is not listed in link_fields")
+
+    def recheck_identifiers(self, name: str, model: MailData) -> None:
+        """Refuse a model whose identifier leaves changed shape after validation (D10).
+
+        A model hook the walker cannot see (an after `model_validator` returning a copy,
+        `object.__setattr__`) could rewrite an identifier that later feeds a URL path. The message
+        holds the type name and the field path only, never the value (R1, D11).
+        """
+        entry = self._entries[name]
+        if type(model) is not entry.mail_type.data:
+            # An after validator may return a foreign object with its own attributes (appsec 🟢B).
+            raise RegistryError(f"{name}: data model changed after validation")
+        for leaf in entry.identifiers:
+            value: Any = model
+            ok = True
+            for attr, optional, cls in leaf.path:
+                value = getattr(value, attr, _MISSING)
+                if cls is not None and value is not None and type(value) is not cls:
+                    ok = False
+                    break
+                if value is None:
+                    ok = optional
+                    break
+                if value is _MISSING:
+                    ok = False
+                    break
+            if ok and value is not None and not self._valid_identifier(leaf, value):
+                ok = False
+            if not ok:
+                path = ".".join(step[0] for step in leaf.path)
+                raise RegistryError(f"{name}: identifier field {path} changed after validation")
+
+    @staticmethod
+    def _valid_identifier(leaf: _IdentifierLeaf, value: Any) -> bool:
+        if type(value) is not str:
+            return False
+        try:
+            leaf.adapter.validate_python(value, strict=True)
+        except ValidationError:
+            return False
+        return True
 
     def get(self, name: str) -> MailType | None:
         entry = self._entries.get(name)

@@ -232,10 +232,24 @@ def test_member_org_code(registry: Registry) -> None:
     )
 
 
+@pytest.mark.parametrize(
+    ("type_name", "field"),
+    [(GUEST_TYPE, "inviter_name"), (MEMBER_TYPE, "inviter_name"), (MEMBER_TYPE, "recipient_name")],
+    ids=["guest-inviter_name", "member-inviter_name", "member-recipient_name"],
+)
+def test_name_caps_422(registry: Registry, type_name: str, field: str) -> None:
+    assert _compose(registry, type_name, _with(DATA[type_name], **{field: "x" * 200})).subject
+    reasons = _reasons(registry, type_name, _with(DATA[type_name], **{field: "x" * 201}))
+    assert reasons[0] == (f"data.{field}", "string_too_long")
+
+
 def test_looser_than_ts_documented(registry: Registry) -> None:
-    """Allowed diff 10: TS needs `recipientName: null` / `guestToken: null`; we need no key."""
-    assert _compose(registry, GUEST_TYPE, _without(GUEST_DATA)).html
-    assert _compose(registry, MEMBER_TYPE, _without(MEMBER_DATA)).html
+    """Allowed diff 10: TS needs `recipientName: null` / `guestToken: null`; we need no key.
+
+    The fixtures deliberately omit `recipient_name` (guest) and `guest_token` (member).
+    """
+    assert _compose(registry, GUEST_TYPE, GUEST_DATA).html
+    assert _compose(registry, MEMBER_TYPE, MEMBER_DATA).html
 
 
 # --- rendering -------------------------------------------------------------------------------
