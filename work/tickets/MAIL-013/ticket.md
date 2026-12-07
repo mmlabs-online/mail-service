@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| State | REVIEW |
+| State | DONE |
 | Priority | P3 |
 | Size | XS |
 | Areas | api |
@@ -37,3 +37,4 @@ MAIL-004 appsec 🟢2 (`work/tickets/MAIL-004/security-review.md`); Ming 2026-12
 - 2026-12-07 — claude — plan approved. Waits for MAIL-012 to merge (shared lines in errors.py and spec §6.1).
 - 2026-12-07 — claude — IN_PROGRESS; MAIL-012 merged, main merged into the branch; implementer dispatched.
 - 2026-12-07 — claude — REVIEW; 1 code commit + impl-log (1285 passed). Draft PR #29; reviewer + appsec attempt 1 running.
+- 2026-12-07 — claude — DONE; reviewer PASS, appsec PASS; 🟢 follow-ups applied. PR #29 ready; High tier, Ming merges or instructs (D19).

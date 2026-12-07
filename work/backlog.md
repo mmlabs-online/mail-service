@@ -24,7 +24,7 @@ This board is changed only on `main`; each ticket's `ticket.md` is the source of
 | MAIL-007b | Port the 2 calechip invitation mail types with the guest token | MERGED | P2 | S | api, security | MAIL-007 | plan-approval | 0 | 2026-12-05 |
 | MAIL-007c | Identifier hardening and test gaps left from MAIL-007b | MERGED | P2 | S | security | MAIL-007b | plan-approval | 1 | 2026-12-06 |
 | MAIL-012 | 422 details never echo caller-chosen key names (spaceM#94) | MERGED | P2 | S | api, security | MAIL-004 | plan-approval | 0 | 2026-12-06 |
-| MAIL-013 | 409 idempotency_conflict returns the original message id | REVIEW | P3 | XS | api | MAIL-004 | plan-approval | 0 | 2026-12-06 |
+| MAIL-013 | 409 idempotency_conflict returns the original message id | DONE | P3 | XS | api | MAIL-004 | plan-approval | 0 | 2026-12-06 |
 | MAIL-014 | Record each release in the org-admin-api release log | BACKLOG | P2 | XS | security | MAIL-001b | plan-approval | 0 | 2026-12-07 |
 | MAIL-008 | Port the 3 identity mail types from org-admin-api with golden tests | MERGED | P2 | S | api, security | MAIL-002b | plan-approval | 1 | 2026-12-05 |
 | MAIL-009 | SIMAP_DEVICE_ASSIGN mail type | MERGED | P2 | S | api | MAIL-002b | plan-approval | 1 | 2026-12-05 |
