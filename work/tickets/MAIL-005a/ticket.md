@@ -1,0 +1,40 @@
+# MAIL-005a: Zalo alert client, wiring, httpx token redaction, alert settings hardening
+
+| Field | Value |
+|---|---|
+| State | BACKLOG |
+| Priority | P1 |
+| Size | S |
+| Areas | api, security |
+| Gate | plan-approval |
+| Depends on | MAIL-005 |
+| Needs Ming | M-3 (before P5, not before build) |
+| Attempts | 0 |
+| Created | 2026-12-07 |
+| Claimed by | — |
+| PR | — |
+
+## Goal
+Ming gets one Zalo message when sending pauses and one when it resumes. The bot token never shows up in logs.
+
+## Scope reference
+MAIL-005 plan, section "B. Slice 2" (commits 5–6), on branch `ticket/MAIL-005` (`work/tickets/MAIL-005/plan.md`). Batch 2026-12-05-1 Q63, Q71–Q73 (approved 2026-12-07, defaults). D13.
+
+## Scope
+- `ZaloAlertClient` (plan B1): fixed host, `trust_env=False`, no redirects, 5 s timeout, no retry. Errors become `AlertDeliveryError(http_status|exc_type)` and never chain the URL.
+- `build_alert_client(settings)`: returns `None` unless both keys are set (plan B2).
+- Logging (plan B3): `httpx`/`httpcore` at WARNING, plus a `/bot***/` redaction filter.
+- Config (plan B4): `alert_zalo_chat_id` is a `SecretStr`, and the token charset is checked at startup.
+- Lifespan wiring (plan B5): the MAIL-005 no-op alert hook is replaced by the real client, which is closed on shutdown.
+
+## Acceptance criteria
+- [ ] With a mock transport, a pause sends exactly one alert and a resume sends one; the text is the approved fixed template (Q70).
+- [ ] A Zalo failure (timeout, non-2xx, `ok: false`) logs `alert_failed` and never changes the pause or crashes the worker.
+- [ ] No log record, exception or `repr` contains the token or chat id; a test covers the httpx log path.
+- [ ] Unset keys outside production log `alert_skipped reason=not_configured` once.
+
+## Notes / answers from Ming
+- 2026-12-07 — created from the approved MAIL-005 split (Q63). The plan for slice 2 is already approved; re-check it against MAIL-005's merged code before building (delta only).
+
+## Handoff
+- 2026-12-07 — claude — BACKLOG; starts after MAIL-005 merges.
