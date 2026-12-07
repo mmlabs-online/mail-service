@@ -6,10 +6,12 @@
 # deploy-mail-service once the deployment entry exists (P5). Same flow as org-admin-api.
 #
 # Secrets (by name; values never appear in this repo). They live in the GitHub environment `release`
-# (or as repository secrets). Setup: work/ming-todo.md M-6.
+# only. Setup: work/ming-todo.md M-6.
 #   DOCKERHUB_USERNAME, DOCKERHUB_TOKEN  push to mingming21400/mail-service (token: Read & Write, not Admin)
 #   DEPLOY_REPO_TOKEN                    fine-grained PAT on mmlabs-online/deployment only:
 #                                        Contents read/write, Pull requests read/write, with an expiry
+#   MMLABS_RELEASE_CREDENTIAL            optional; org-admin-api `releases` app credential for app mail-service
+#                                        (work/ming-todo.md M-12). Without it the release-log-send job only logs a notice
 #
 # The "commit is on main" check only catches mistakes: a pushed release/* commit runs its own copy of
 # this file. The security control is the release/* branch ruleset in M-6.
@@ -81,7 +83,7 @@ jobs:
             if [ "${!flag}" != "true" ]; then missing="$missing $name"; fi
           done
           if [ -n "$missing" ]; then
-            echo "::error::missing secret(s):${missing}. Add them to the GitHub environment 'release' (or as repository secrets): see work/ming-todo.md M-6"; exit 1
+            echo "::error::missing secret(s):${missing}. Add them to the GitHub environment 'release': see work/ming-todo.md M-6"; exit 1
           fi
 
   # Same gate as CI: a red main must not be released. No secrets.
@@ -181,8 +183,11 @@ jobs:
     timeout-minutes: 10
     environment: release
     permissions: {}
+    outputs:
+      url: ${{ steps.pr.outputs.url }}
     steps:
       - name: pull request on the deployment repo
+        id: pr
         env:
           GH_TOKEN: ${{ secrets.DEPLOY_REPO_TOKEN }}
           TAG: ${{ needs.prepare.outputs.tag }}
@@ -213,6 +218,115 @@ jobs:
           fi
           git commit -m "$APP $TAG"
           git push origin "$branch"
-          gh pr create --repo mmlabs-online/deployment --base main --head "$branch" \
+          pr="$(gh pr create --repo mmlabs-online/deployment --base main --head "$branch" \
             --title "$APP $TAG" \
-            --body "Deploys \`$IMAGE:$TAG@$DIGEST\` ($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$GITHUB_SHA). Merging runs deploy-$APP once the mail-service deployment entry exists (P5). The container needs APP_ENV=production and the deploy-env secrets listed in docs/spec-v1.md §8. Do not merge before P3 (auth) and P5 are done."
+            --body "Deploys \`$IMAGE:$TAG@$DIGEST\` ($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$GITHUB_SHA). Merging runs deploy-$APP once the mail-service deployment entry exists (P5). The container needs APP_ENV=production and the deploy-env secrets listed in docs/spec-v1.md §8. Do not merge before P3 (auth) and P5 are done.")"
+          if [[ "$pr" =~ ^https://github\.com/mmlabs-online/deployment/pull/[1-9][0-9]*$ ]]; then
+            echo "deployment PR: $pr"
+            echo "url=$pr" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::gh pr create did not return a deployment PR URL; the release log will have no deployment_pr"
+          fi
+
+  # Release log (org-admin-api ADM-034/ADM-037, docs/release-log.md there): record this release with its
+  # image digest and the pull requests merged since the previous vX.Y.Z tag
+  # (.github/scripts/release_log.py). Warning only: neither job fails the release. Two jobs, so the
+  # credential never shares a runner with repo code (steps of one job share a VM and could poison each other
+  # through ~/.curlrc, GITHUB_PATH or GITHUB_ENV/BASH_ENV):
+  #   release-log       runs repo code with GH_TOKEN, no credential at all; the body is a job output.
+  #   release-log-send  holds MMLABS_RELEASE_CREDENTIAL (this app's `releases` app credential mmak_..., app
+  #                     `mail-service`, optional, work/ming-todo.md M-12) in the GitHub Environment `release`
+  #                     (limited to release/* branches). Fresh runner, no checkout, no repo code.
+  # The M-6 ruleset on release/* remains the real control: a pushed release/* commit runs its own copy of
+  # this file. The credential reaches curl only through a 0600 header file; only the HTTP status is printed.
+  release-log:
+    needs: [prepare, image, deploy-pr]
+    if: success()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    continue-on-error: true
+    permissions:
+      contents: read
+      pull-requests: read # PR titles and risk labels for `changes`
+    outputs:
+      body: ${{ steps.build.outputs.body }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # tags + history: the PRs since the previous tag
+          persist-credentials: false
+
+      - name: build the release log body
+        id: build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          DIGEST: ${{ needs.image.outputs.digest }}
+          DEPLOYMENT_PR: ${{ needs.deploy-pr.outputs.url }}
+          BODY: ${{ runner.temp }}/release-log-body.json
+        run: |
+          umask 077
+          if [ -z "$DEPLOYMENT_PR" ]; then
+            echo "::warning::Release log: no deployment PR URL; $TAG is recorded without deployment_pr."
+          fi
+          if ! python3 -I .github/scripts/release_log.py --tag "$TAG" --sha "$GITHUB_SHA" --repo "$GITHUB_REPOSITORY" \
+               --image "$IMAGE@$DIGEST" --deployment-pr "$DEPLOYMENT_PR" --out "$BODY"; then
+            rm -f -- "$BODY"
+            echo "::warning::Release log: could not build the body; $TAG was not recorded."
+            exit 0
+          fi
+          # One line of compact JSON (ensure_ascii: no newline can occur), small enough for an env var.
+          if ! line="$(python3 -I -c 'import json, sys; print(json.dumps(json.load(open(sys.argv[1])), separators=(",", ":")))' "$BODY")" \
+             || [ -z "$line" ] || [ "${#line}" -gt 100000 ]; then
+            rm -f -- "$BODY"
+            echo "::warning::Release log: the body is not valid JSON or is too large; $TAG was not recorded."
+            exit 0
+          fi
+          rm -f -- "$BODY"
+          echo "body=$line" >> "$GITHUB_OUTPUT"
+
+  release-log-send:
+    needs: [prepare, release-log]
+    if: success()
+    runs-on: ubuntu-latest # must stay a throwaway runner: the isolation from the build job holds only there
+    timeout-minutes: 5
+    environment: release
+    continue-on-error: true
+    permissions: {}
+    steps:
+      - name: send the release log write (warning only)
+        env:
+          MMLABS_RELEASE_CREDENTIAL: ${{ secrets.MMLABS_RELEASE_CREDENTIAL }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          BODY_JSON: ${{ needs.release-log.outputs.body }}
+          APP_KEY: mail-service
+          RELEASE_LOG_API: https://api.mmlabs.online/api/v1
+        run: |
+          if [ -z "${MMLABS_RELEASE_CREDENTIAL:-}" ]; then
+            echo "::notice::MMLABS_RELEASE_CREDENTIAL is not set: $TAG was not recorded in the release log."
+            exit 0
+          fi
+          if [ -z "${BODY_JSON:-}" ]; then
+            echo "::warning::Release log: no body from the build job; $TAG was not recorded."
+            exit 0
+          fi
+          if ! [[ "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "::warning::Release log: invalid release tag; not recorded."
+            exit 0
+          fi
+          case "$MMLABS_RELEASE_CREDENTIAL" in
+            *[![:graph:]]*)
+              echo "::warning::Release log: the credential contains a space or control character; $TAG was not recorded."
+              exit 0 ;;
+          esac
+          umask 077
+          body="$(/usr/bin/mktemp)"; hdr="$(/usr/bin/mktemp)"; trap 'rm -f -- "$hdr" "$body"' EXIT
+          printf '%s' "$BODY_JSON" > "$body"
+          printf 'Authorization: Bearer %s\n' "$MMLABS_RELEASE_CREDENTIAL" > "$hdr"
+          code="$(/usr/bin/curl -q -sS --proto '=https' -o /dev/null -w '%{http_code}' --retry 3 --max-time 15 -X PUT \
+            -H @"$hdr" -H 'Content-Type: application/json' --data-binary @"$body" \
+            "$RELEASE_LOG_API/apps/$APP_KEY/releases/production/$TAG" || true)"
+          case "$code" in
+            200|201) echo "Release log: $APP_KEY $TAG recorded (HTTP $code)." ;;
+            *) echo "::warning::Release log write for $APP_KEY $TAG failed (HTTP ${code:-none}); the release is not affected." ;;
+          esac
