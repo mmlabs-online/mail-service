@@ -44,3 +44,4 @@ MAIL-005 plan, section "B. Slice 2" (commits 5–6), on branch `ticket/MAIL-005`
 - 2026-12-07 — claude — scope extended with the MAIL-005 review-3 stuck-pause 🟡 and appsec 💭3 (alert-cancel timeout).
 - 2026-12-07 — claude — IN_PROGRESS; MAIL-005 merged. Plan = MAIL-005 plan section B (approved) plus the scope additions above; implementer dispatched in `ticket/MAIL-005a`.
 - 2026-12-07 — claude — REVIEW; 3 code commits + impl-log (1249 passed). Draft PR #26; reviewer + appsec attempt 1 running.
+- 2026-12-07 — claude — review attempt 1 REWORK (🔴 alert_failed exc_type, 🟡 traceback locals), appsec PASS; rework 1 running.
