@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| State | DONE |
+| State | MERGED |
 | Priority | P2 |
 | Size | S |
 | Areas | security |
@@ -47,3 +47,4 @@ Close the review findings MAIL-007b merged with: pin the untested rules and stop
 - 2026-12-06 — claude — Plan approved by Ming (Q60–Q62 defaults). IMPLEMENT.
 - 2026-12-06 — claude — IMPLEMENT done (3 commits, `make check` 1035 passed, 1 xfailed); impl-log Attempt 1. REVIEW.
 - 2026-12-06 — claude — Attempt 1: reviewer PASS, appsec PASS (🟢A–C). Follow-ups c093358; delta review Attempt 2 REWORK (🟡: `_OWN_OK` prefix rule / `__dict__`), fixed 871ff7e; Attempt 3 PASS. 1061 passed. Residuals → debt spaceM#104. DONE; PR ready for Ming.
+- 2026-12-07 — claude — PR #24 merged by Ming.
