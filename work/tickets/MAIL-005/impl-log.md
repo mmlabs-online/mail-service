@@ -49,3 +49,22 @@ None.
 ### Scope self-check
 - Could the diff be smaller? No; every piece maps to an AC.
 - Diff size (app): +306 / -24 lines; tests about +770.
+
+## Rework 1 — 2026-12-07
+
+### What changed
+1. Review issue 1 / appsec 🟡1: `Dispatcher._process` no longer calls `_resume()` before the transient branch. `_resume()` now runs only on a final outcome: suppressed, sent, or the final `failed` (including transient retries exhausted). A transient answer to the probe keeps the pause (submit 503, status paused) through the backoff; a following quota/auth is a silent repeat.
+2. Appsec 💭2: `_remaining` returns `RETRY_AFTER_SECONDS` (30) once the deadline has passed and the pause has not ended (probe running or transient backoff). `sending_state()` then reports `paused_until = now + 30 s` (the next check) instead of the overdue deadline, so it matches `Retry-After`. Chosen over keeping the past time because a past `paused_until` reads as "should be resumed". Documented in spec §6.2.
+3. Nits: `/v1/status` 503 now sets `Cache-Control: no-store` (local to that route; 401 untouched); `test_drop_skips_final_records_during_pause` asserts `count=2`; `test_one_alert_per_outage_many_queued` runs 1 pause + 3 repeat cycles.
+4. Docs: spec §4 diagram (pause check in `Dispatcher.submit`, Q64) and §6.2 `/health/ready` (Q67 degraded 200; 503 only stopped/closing).
+
+### Tests
+Added `test_transient_probe_keeps_pause` (asserts the state during the backoff from inside the transport call: paused, Retry-After 30, submit 503; alerts `[paused, resumed]`; `mail_paused repeat=false` then `true`) and `test_transient_probe_exhausted_resumes`; extended `test_submit_raises_sending_paused_mid_pause` for Retry-After 30 / `paused_until`. Note: the backoff is 2/8 s, so it is observed from the transport rather than via `GatedTiming`.
+
+### Checks
+- make check: 1220 passed, 1 xfailed (+2); ruff, format, mypy --strict green.
+- Mutation: put `_resume()` back before the transient branch: `test_transient_probe_keeps_pause` FAILS. Restored.
+- docker build .: NOT RUN (no daemon); no Dockerfile or dependency change. CI must confirm.
+
+### Out-of-plan files
+None (`app/modules/status/router.py` and `docs/spec-v1.md` are in plan section A).

@@ -22,6 +22,7 @@ from datetime import UTC, datetime, timedelta
 from email.utils import format_datetime, make_msgid
 from typing import Literal
 
+from app.core.errors import RETRY_AFTER_SECONDS
 from app.delivery.alerts import Alert, AlertClient
 from app.delivery.allowlist import AllowlistTransport, RecipientNotAllowed, recipient_allowed
 from app.delivery.errors import DeliveryErrorKind, MailDeliveryError
@@ -130,7 +131,10 @@ class Dispatcher:
         )
 
     def _remaining(self, pause: _Pause) -> int:
-        return min(int(PAUSE_SECONDS), max(1, math.ceil(pause.until_mono - self._clock())))
+        left = pause.until_mono - self._clock()
+        if left <= 0:  # past the deadline, the probe (or its transient retry) is still running
+            return RETRY_AFTER_SECONDS
+        return min(int(PAUSE_SECONDS), math.ceil(left))
 
     def sending_state(self) -> SendingState:
         if not self._accepting():
@@ -138,7 +142,11 @@ class Dispatcher:
         pause = self._pause
         if pause is None:
             return SendingState("ok")
-        return SendingState("paused", pause.reason, pause.until_dt, self._remaining(pause))
+        retry_after = self._remaining(pause)
+        until = pause.until_dt
+        if pause.until_mono <= self._clock():  # an overdue deadline would mislead: next check
+            until = self._now() + timedelta(seconds=retry_after)
+        return SendingState("paused", pause.reason, until, retry_after)
 
     def submit(self, mail: OutboundMail) -> Literal["queued", "suppressed"]:
         """Synchronous (no await). Raises `QueueFull` (or closed), `SendingPaused`, `ValueError`."""
@@ -349,13 +357,13 @@ class Dispatcher:
                 self._status.update(mail.id, attempts=attempt, last_error_kind=kind)
                 self._enter_pause(kind)
                 continue
-            if self._pause is not None:  # any other answer ends the pause (Q65)
-                self._resume()
             if suppressed:
+                self._resume()  # a final outcome ends the pause (Q65)
                 self._status.update(mail.id, status="suppressed")
                 self._log(logging.INFO, "mail_suppressed", mail)
                 return
             if kind is None:
+                self._resume()
                 self._status.update(mail.id, status="sent", attempts=attempt, sent_at=self._now())
                 self._log(logging.INFO, "mail_sent", mail, attempt=attempt)
                 return
@@ -366,7 +374,8 @@ class Dispatcher:
                     self._log(logging.INFO, "mail_retry", mail, attempt=attempt, smtp_code=code)
                     delay = BACKOFF_SECONDS[transient - 1] * (1 + JITTER * (2 * self._rand() - 1))
                     await self._sleep(delay)
-                    continue
+                    continue  # a transient answer keeps the pause: sending is not shown to work
+            self._resume()
             self._status.update(mail.id, status="failed", attempts=attempt, last_error_kind=kind)
             self._log(
                 logging.WARNING, "mail_failed", mail, attempt=attempt, smtp_code=code, kind=kind

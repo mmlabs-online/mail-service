@@ -34,7 +34,8 @@ async def get_status(
     state = dispatcher.sending_state()
     if state.kind == "stopped":
         raise ServiceUnavailableError(
-            "Service Unavailable", headers={"Retry-After": str(RETRY_AFTER_SECONDS)}
+            "Service Unavailable",
+            headers={"Retry-After": str(RETRY_AFTER_SECONDS), "Cache-Control": "no-store"},
         )
     response.headers["Cache-Control"] = "no-store"
     if state.kind == "paused":

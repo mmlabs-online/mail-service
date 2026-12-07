@@ -10,6 +10,7 @@ from typing import Any, Literal
 
 import pytest
 
+from app.core.errors import RETRY_AFTER_SECONDS
 from app.delivery import dispatcher as dispatcher_module
 from app.delivery.alerts import Alert, alert_text
 from app.delivery.dispatcher import (
@@ -230,6 +231,49 @@ async def test_resume_on_permanent_probe(h: Harness) -> None:
     assert client.events == ["paused:quota", "resumed:quota"]
 
 
+async def test_transient_probe_keeps_pause(h: Harness, caplog: pytest.LogCaptureFixture) -> None:
+    timing = _gated(h)
+    client = FakeAlertClient()
+    seen: list[tuple[str, int | None]] = []
+
+    class Watching(FakeTransport):
+        async def send(self, mail: Any) -> None:
+            if self.calls:  # the call after the transient answer comes from the backoff retry
+                state = d.sending_state()
+                seen.append((state.kind, state.retry_after))
+                with pytest.raises(SendingPaused):
+                    d.submit(_mail("m2"))
+            await super().send(mail)
+
+    d = h.make(Watching([_fail("quota"), _fail("transient"), _fail("quota"), None]), alert=client)
+    _start(d, "m1")
+    await _spin(30)
+    await timing.release()  # first probe: transient, then quota again (a silent extension)
+    await timing.release()  # second probe: sent
+    await _settle(d)
+    await _spin()
+    assert seen[1] == ("paused", RETRY_AFTER_SECONDS)  # during the transient backoff
+    assert h.status("m1") == "sent"
+    assert d.sending_state().kind == "ok"
+    assert client.events == ["paused:quota", "resumed:quota"]
+    lines = _lines(caplog, "mail_paused")
+    assert [line.split(" repeat=")[1] for line in lines] == ["false", "true"]
+
+
+async def test_transient_probe_exhausted_resumes(h: Harness) -> None:
+    timing = _gated(h)
+    client = FakeAlertClient()
+    d = h.make(FakeTransport([_fail("quota")] + [_fail("transient")] * 3), alert=client)
+    _start(d, "m1")
+    await _spin(30)
+    await timing.release()
+    await _settle(d)
+    await _spin()
+    assert h.status("m1") == "failed"
+    assert d.sending_state().kind == "ok"
+    assert client.events == ["paused:quota", "resumed:quota"]
+
+
 async def test_new_outage_after_resume_alerts_again(h: Harness) -> None:
     client = FakeAlertClient()
     d = h.make(FakeTransport([_fail("quota"), None, _fail("auth", 535), None]), alert=client)
@@ -241,7 +285,7 @@ async def test_new_outage_after_resume_alerts_again(h: Harness) -> None:
 
 async def test_one_alert_per_outage_many_queued(h: Harness) -> None:
     client = FakeAlertClient()
-    d = h.make(FakeTransport([_fail("quota")] * 3), alert=client)
+    d = h.make(FakeTransport([_fail("quota")] * 4), alert=client)  # 1 pause + 3 repeat cycles
     _start(d, *[f"m{i}" for i in range(50)])
     await _settle(d)
     await _spin()
@@ -264,8 +308,13 @@ async def test_submit_raises_sending_paused_mid_pause(h: Harness) -> None:
     with pytest.raises(SendingPaused) as exc2:
         d.submit(_mail("m2"))
     assert exc2.value.retry_after == 3500
-    timing.t += 10_000  # past the deadline but not yet probed: still in range
-    assert d.sending_state().retry_after == 1
+    timing.t += 10_000  # past the deadline, the probe still running: the standard 30 s
+    state = d.sending_state()
+    assert state.retry_after == RETRY_AFTER_SECONDS
+    assert state.paused_until == NOW + timedelta(seconds=RETRY_AFTER_SECONDS)
+    with pytest.raises(SendingPaused) as exc3:
+        d.submit(_mail("m2"))
+    assert exc3.value.retry_after == RETRY_AFTER_SECONDS
 
 
 async def test_paused_submit_does_not_enqueue_or_record(
@@ -437,7 +486,9 @@ async def test_aclose_during_pause_skips_drain(
     assert _lines(caplog, "mail_dropped") == ["mail_dropped reason=shutdown count=3"]
 
 
-async def test_drop_skips_final_records_during_pause(h: Harness) -> None:
+async def test_drop_skips_final_records_during_pause(
+    h: Harness, caplog: pytest.LogCaptureFixture
+) -> None:
     _gated(h)
     d = h.make(FakeTransport([_fail("quota")]))
     _start(d, "m1", "m2", "m3")
@@ -445,6 +496,7 @@ async def test_drop_skips_final_records_during_pause(h: Harness) -> None:
     h.store.update("m3", status="failed")
     await d.aclose(5.0)
     assert (h.status("m1"), h.status("m2"), h.status("m3")) == ("dropped", "dropped", "failed")
+    assert _lines(caplog, "mail_dropped") == ["mail_dropped reason=shutdown count=2"]
 
 
 async def test_stray_cancel_during_pause_reports_stopped(h: Harness) -> None:
