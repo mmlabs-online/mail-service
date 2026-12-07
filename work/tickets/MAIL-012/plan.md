@@ -1,4 +1,4 @@
-Status: READY (blocking questions Q80–Q82 have defaults; awaiting Ming)
+Status: APPROVED (2026-12-07, Ming, defaults)
 
 # Plan — MAIL-012: 422 details never echo caller-chosen key names (spaceM#94)
 
