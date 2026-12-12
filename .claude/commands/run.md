@@ -102,7 +102,10 @@ Append to `## Handoff` in ticket.md:
 ```
 
 ## 6b. Update the board
-On `main` (pull first), set the ticket's board row to its final state (`DONE` with attempts, `BLOCKED` or `ESCALATED`) and today's date; commit `chore: board — <ID> <state>` and push. Switch back to `main` before ending, with a clean tree.
+On `main` (pull first), set the ticket's board row to its final state (`DONE` with attempts, `BLOCKED` or `ESCALATED`) and today's date. Append the **run record** (spaceM run-log, CLAUDE.md §9):
+`bash .claude/scripts/run-log.sh --ticket <ID> --state <final state> --started <claim time> [--batch <batch id>] [--pr <PR url>] [--needs-ming "<what Ming must do, one line>"]`
+— `--needs-ming` for `BLOCKED` / `ESCALATED` (the questions or the escalation in one line), never for a normal PR.
+Commit the board row and `work/runs/` together as `chore: board — <ID> <state>` and push. Switch back to `main` before ending, with a clean tree.
 
 ## 7. Report to Ming
 Short summary in Vietnamese: ticket, final state, attempts, files changed (`git diff --stat origin/main...HEAD`), check results, follow-ups the agents listed, and the next step: the PR link to approve and merge, or the escalation / blocking questions. Then name the next runnable ticket (or why none is).

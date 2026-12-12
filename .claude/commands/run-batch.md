@@ -56,7 +56,9 @@ Record each answer in the ticket's *Notes / answers from Ming* with today's date
 and, when given, `Merge approved (YYYY-MM-DD, batch <id>)`; mirror them in the batch file. Release the claims of
 tickets left unanswered or BLOCKED (they leave the batch).
 With `--plan-only`, or when Ming is not answering in this session: clear every claim, append Handoff entries, set the
-batch phase `WAITING-APPROVAL`, report, and stop. `--resume` continues from here.
+batch phase `WAITING-APPROVAL`, append the run record
+(`bash .claude/scripts/run-log.sh --batch <id> --batch-phase WAITING-APPROVAL --needs-ming "approval round: <n> plans, <q> questions"`),
+commit it with the batch file, report, and stop. `--resume` continues from here.
 
 ## 3. Phase BUILD (approved tickets, one at a time, in order)
 For each ticket: re-claim, re-plan only if its blocking answers changed the plan (`run.md` step 2), then `run.md`
@@ -83,12 +85,15 @@ file (phase stays `BUILD`), clear the claim, write the Handoff, and stop with "n
 
 ### Stop and wait
 Leave the open PR as is. Clear the claim, append the Handoff entry (why it stopped, the PR link), set the batch phase
-`WAITING-MERGE` (or `WAITING-MING` for ESCALATED/BLOCKED), commit on `main`, push, and stop. The report names what Ming
+`WAITING-MERGE` (or `WAITING-MING` for ESCALATED/BLOCKED), append the run record
+(`bash .claude/scripts/run-log.sh --batch <id> --batch-phase <that phase> --needs-ming "<what Ming must do>"`),
+commit on `main` with the batch file, push, and stop. The report names what Ming
 must do ("merge PR …", "answer …") and says: then `/run-batch --resume`. Never revert, never force-merge, never lower a tier.
 If the Checks fail on `main` after a merge: stop the same way, report the failing check and the merged PR. Do not revert.
 
 ## 4. Final report
-When every ticket is done (or after a stop), set the batch phase (`DONE` or the waiting phase) and report in Vietnamese:
+When every ticket is done (or after a stop), set the batch phase (`DONE` or the waiting phase) and report in Vietnamese
+(on `DONE`, also append `bash .claude/scripts/run-log.sh --batch <id> --batch-phase DONE` and commit it with the batch file):
 per ticket — final state, PR, tier, merged by agent / waiting for Ming; agent calls and tokens per ticket (from the
 Handoff entries) and the batch total by agent; PRs left for Ming in suggested merge order; tickets moved to the next batch; next command to run.
 
