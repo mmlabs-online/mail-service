@@ -1,7 +1,7 @@
 # Written by spaceM scripts/apply-kit.sh. Do not edit by hand; re-run /apply-kit to change it.
 kit: project-kit
-kit_version: 1.1.2
-applied_at: 2026-12-04T04:01:53Z
+kit_version: 1.2.0
+applied_at: 2026-12-12T05:45:42Z
 title: mail-service
 prefix: MAIL
 gate: high-paths
@@ -33,6 +33,8 @@ files:
   - work/templates/plan.md
   - work/templates/review.md
   - work/templates/ticket.md
+  - .claude/scripts/run-log.sh
+  - .claude/scripts/.gitattributes
   - .github/scripts/risk_tier.py
   - .github/workflows/risk-tier.yml
   - .claude/loop.config.md
